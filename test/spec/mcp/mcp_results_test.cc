@@ -10557,6 +10557,52 @@ TEST(input_required_result_rejects_a_non_number_model_priority) {
                      "Invalid or unsupported nested input requests");
 }
 
+// The bound is held against the number as it reads, so a value that only a
+// binary64 of it would round down to the bound is above the bound
+TEST(input_required_result_rejects_a_priority_just_above_one) {
+  sourcemeta::core::MCPClientCapabilities capabilities;
+  capabilities.sampling = true;
+  capabilities.sampling_tools = true;
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_input_required_response(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         "tools/call", sourcemeta::core::JSON{0},
+                         sourcemeta::core::parse_json(R"JSON({
+    "r": {
+      "method": "sampling/createMessage",
+      "params": {
+        "maxTokens": 10,
+        "messages": [],
+        "modelPreferences": { "costPriority": 1.00000000000000000001 }
+      }
+    }
+  })JSON"),
+                         std::nullopt, capabilities),
+                     "Invalid or unsupported nested input requests");
+}
+
+// A magnitude too small for a binary64 is still a sign, so a value that only
+// a binary64 of it would flatten to zero is below the bound
+TEST(input_required_result_rejects_a_priority_just_below_zero) {
+  sourcemeta::core::MCPClientCapabilities capabilities;
+  capabilities.sampling = true;
+  capabilities.sampling_tools = true;
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_input_required_response(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         "tools/call", sourcemeta::core::JSON{0},
+                         sourcemeta::core::parse_json(R"JSON({
+    "r": {
+      "method": "sampling/createMessage",
+      "params": {
+        "maxTokens": 10,
+        "messages": [],
+        "modelPreferences": { "costPriority": -1e-500 }
+      }
+    }
+  })JSON"),
+                         std::nullopt, capabilities),
+                     "Invalid or unsupported nested input requests");
+}
+
 TEST(input_required_result_rejects_a_negative_model_priority) {
   sourcemeta::core::MCPClientCapabilities capabilities;
   capabilities.sampling = true;

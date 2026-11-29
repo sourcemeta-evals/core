@@ -2510,7 +2510,6 @@ TEST(make_notification_progress_accepts_a_number_wider_than_binary64) {
   auto parameters{sourcemeta::core::JSON::make_object()};
   parameters.assign("progressToken", sourcemeta::core::JSON{0});
   parameters.assign("progress", sourcemeta::core::parse_json("1e400"));
-  parameters.assign("total", sourcemeta::core::parse_json("1e400"));
   const auto notification{sourcemeta::core::mcp_make_notification(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
       "notifications/progress", std::move(parameters), std::nullopt)};
@@ -2518,6 +2517,18 @@ TEST(make_notification_progress_accepts_a_number_wider_than_binary64) {
             sourcemeta::core::JSON{"notifications/progress"});
   EXPECT_EQ(notification.at("params").at("progress"),
             sourcemeta::core::parse_json("1e400"));
+}
+
+// The total is its own field, so it carries what it is given whatever the
+// progress beside it reads
+TEST(make_notification_progress_accepts_a_total_wider_than_binary64) {
+  auto parameters{sourcemeta::core::JSON::make_object()};
+  parameters.assign("progressToken", sourcemeta::core::JSON{0});
+  parameters.assign("progress", sourcemeta::core::JSON{1});
+  parameters.assign("total", sourcemeta::core::parse_json("1e400"));
+  const auto notification{sourcemeta::core::mcp_make_notification(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+      "notifications/progress", std::move(parameters), std::nullopt)};
   EXPECT_EQ(notification.at("params").at("total"),
             sourcemeta::core::parse_json("1e400"));
 }
