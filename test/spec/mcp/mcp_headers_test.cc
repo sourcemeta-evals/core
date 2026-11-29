@@ -3878,11 +3878,12 @@ TEST(request_name_from_body_of_a_resource_read_without_a_uri) {
 }
 
 // An operation that is not one of the resource ones is named by whichever of
-// the two it carries, so one carrying only a uri is named by that
-TEST(request_name_from_body_of_a_subscription_listen_with_a_uri) {
+// the two it carries, so one carrying only a uri is named by that. A resource
+// update is the operation outside that set which carries one
+TEST(request_name_from_body_of_a_resource_updated_notification) {
   const auto envelope{sourcemeta::core::parse_json(
       R"JSON({
-        "method": "subscriptions/listen",
+        "method": "notifications/resources/updated",
         "params": { "uri": "file:///a" }
       })JSON")};
   EXPECT_EQ(sourcemeta::core::mcp_request_name_from_body(envelope).value(),
