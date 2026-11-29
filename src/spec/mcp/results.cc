@@ -200,6 +200,8 @@ auto mcp_make_resource_link(const MCPProtocolVersion version,
     block.assign_assume_new("mimeType", sourcemeta::core::JSON{mime_type},
                             MCP_HASH_MIME_TYPE);
   }
+  internal::require(internal::valid_content(version, block),
+                    "Invalid resource link");
   return block;
 }
 

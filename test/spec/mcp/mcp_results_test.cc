@@ -77,6 +77,23 @@ TEST(make_resource_link_2025_06_18_supports_structured) {
   EXPECT_EQ(block, expected);
 }
 
+// A link names the resource it points at by URI, so a reference to resolve
+// against something else names nothing a client can follow
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#resourcelink
+TEST(make_resource_link_rejects_a_relative_reference) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resource_link(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         "foo/bar", "My File", "text/plain"),
+                     "Invalid resource link");
+}
+
+TEST(make_resource_link_rejects_a_malformed_media_type) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resource_link(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         "file:///foo", "My File", "not a media type"),
+                     "Invalid resource link");
+}
+
 TEST(tool_success_with_object_result) {
   const auto identifier{sourcemeta::core::JSON{1}};
   auto result{sourcemeta::core::JSON::make_object()};
