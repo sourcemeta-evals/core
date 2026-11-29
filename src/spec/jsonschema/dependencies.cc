@@ -23,7 +23,7 @@ namespace {
 
 // The identifiers the official schemas go by, spelled out here so this
 // translation unit answers the question on its own
-constexpr std::array<std::string_view, 161> OFFICIAL_SCHEMA_URIS{
+constexpr std::array<std::string_view, 160> OFFICIAL_SCHEMA_URIS{
     {"https://json-schema.org/draft/2020-12/schema",
      "https://json-schema.org/draft/2020-12/schema#",
      "http://json-schema.org/draft/2020-12/schema",
@@ -40,8 +40,7 @@ constexpr std::array<std::string_view, 161> OFFICIAL_SCHEMA_URIS{
      "http://json-schema.org/draft/2020-12/meta/core",
      "https://json-schema.org/draft/2020-12/meta/format-annotation",
      "http://json-schema.org/draft/2020-12/meta/format-annotation",
-     "https://json-schema.org/draft/2020-12/meta/",
-     "format-assertion",
+     "https://json-schema.org/draft/2020-12/meta/format-assertion",
      "http://json-schema.org/draft/2020-12/meta/format-assertion",
      "https://json-schema.org/draft/2020-12/meta/hyper-schema",
      "http://json-schema.org/draft/2020-12/meta/hyper-schema",
