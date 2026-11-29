@@ -1277,18 +1277,21 @@ auto expand_entries(ExpansionState &state, ActiveContext &active_context,
         // that expands to null: the none label adds nothing, while a key
         // shaped like a keyword names a null identifier (JSON-LD 1.1 API
         // Section 5.1.2)
-        // The key expands under the context this loop stands in:
-        // "Initialize expanded index to the result of IRI expanding index"
-        // (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.4) names no other,
-        // where the step for the entry's values below asks for the map
-        // context by name. jsonld.js layers the key's own scoped context
-        // over the key first, letting a scope rename the very key that
-        // carries it, a reading neither the spec text nor the editor's
-        // Ruby implementation shares
+        // A type map clears the type-scoped term definitions while it is
+        // read: its keys and values both resolve against the context that
+        // preceded the containing type-scoped context, the container context
+        // the editor's Ruby implementation hands to "IRI expanding index"
+        // (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.4). jsonld.js layers
+        // the key's own scoped context over the key first, a reading
+        // neither the spec text nor the Ruby implementation shares
+        ActiveContext *base_context{&active_context};
+        if (active_context.previous && !by_id) {
+          base_context = active_context.previous.get();
+        }
         bool none_index{index == KEYWORD_NONE};
         if (!none_index) {
           expanded_index =
-              expand_iri(state, active_context, index, by_id, !by_id, nullptr,
+              expand_iri(state, *base_context, index, by_id, !by_id, nullptr,
                          nullptr, EMPTY_WEAK_POINTER);
           if (expanded_index.has_value() &&
               expanded_index.value() == KEYWORD_NONE) {
@@ -1296,14 +1299,8 @@ auto expand_entries(ExpansionState &state, ActiveContext &active_context,
             expanded_index = std::nullopt;
           }
         }
-        // A type map key may carry a type-scoped context for its values.
-        // Type-scoped contexts do not propagate, so the values are resolved
-        // against the context that preceded the containing type-scoped
-        // context, with only this key's context layered on top.
-        const ActiveContext *base_context{&active_context};
-        if (active_context.previous && !by_id) {
-          base_context = active_context.previous.get();
-        }
+        // A type map key may carry a type-scoped context for its values,
+        // layered on the container context the key resolved against
         ActiveContext entry_context{*base_context};
         if (!by_id) {
           // Resolve the type term against the context the copy was made from,
@@ -1328,6 +1325,18 @@ auto expand_entries(ExpansionState &state, ActiveContext &active_context,
           apply_scoped_context(state, reference_scope, *definition);
           reference_context = &reference_scope;
         }
+        // A string stands for a node reference only while the property
+        // keeps an identifier-coerced definition in the map context, the
+        // one "map context as active context, key as active property"
+        // (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.6) consults, as
+        // jsonld.js and the Ruby implementation do: otherwise its strings
+        // take plain value expansion
+        const auto map_definition{entry_context.terms.find(property)};
+        const bool reference_string{
+            map_definition != entry_context.terms.cend() &&
+            map_definition->second.type_mapping.has_value() &&
+            (map_definition->second.type_mapping.value() == KEYWORD_ID ||
+             map_definition->second.type_mapping.value() == KEYWORD_VOCAB)};
 
         auto entries{JSON::make_array()};
         const bool value_array{map_value->is_array()};
@@ -1341,14 +1350,13 @@ auto expand_entries(ExpansionState &state, ActiveContext &active_context,
               value_array ? entry_value_pointer.concat(raw_index)
                           : entry_value_pointer};
           raw_index += 1;
-          if (raw.is_string() && !by_id) {
+          if (raw.is_string() && !by_id && reference_string) {
             auto reference{JSON::make_object()};
             // A container that gathers by type is given a type mapping when
             // the term is made, defaulting to the identifier (JSON-LD 1.1 API
             // Section 4.2.2 step 21.4.1)
-            assert(definition->type_mapping.has_value());
-            const bool reference_vocab{definition->type_mapping.value() ==
-                                       KEYWORD_VOCAB};
+            const bool reference_vocab{
+                map_definition->second.type_mapping.value() == KEYWORD_VOCAB};
             const auto &raw_string{raw.to_string()};
             const auto referenced{expand_iri(
                 state, *reference_context, raw_string, true, reference_vocab,
