@@ -3981,19 +3981,19 @@ TEST(
 // body have been held to each other
 TEST(validate_request_headers_reject_a_version_the_session_does_not_speak) {
   constexpr std::array<sourcemeta::core::JSON::StringView, 2> SUPPORTED{
-      {"2024-01-01", "2026-07-28"}};
+      {"2025-11-25", "2026-07-28"}};
   const auto envelope{sourcemeta::core::parse_json(R"JSON({
     "jsonrpc": "2.0", "id": 0, "method": "tools/list",
     "params": {
       "_meta": {
-        "io.modelcontextprotocol/protocolVersion": "2024-01-01",
+        "io.modelcontextprotocol/protocolVersion": "2025-11-25",
         "io.modelcontextprotocol/clientCapabilities": {}
       }
     }
   })JSON")};
   EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
                 sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                "2024-01-01", "tools/list", std::nullopt, envelope, SUPPORTED)
+                "2025-11-25", "tools/list", std::nullopt, envelope, SUPPORTED)
                 .value()
                 .at("error")
                 .at("code"),
