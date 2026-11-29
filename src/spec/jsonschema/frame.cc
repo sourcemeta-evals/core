@@ -1902,8 +1902,8 @@ SchemaFrame::SchemaFrame(const Mode mode, const sourcemeta::core::JSON &root,
                                             .concat(relative.value())};
       if (through_retrieval &&
           !std::ranges::any_of(paths, [&absolute](const auto &path) -> bool {
-            return sourcemeta::core::to_weak_pointer(absolute).starts_with(
-                path);
+            return sourcemeta::core::falls_within(
+                sourcemeta::core::to_weak_pointer(absolute), path);
           })) {
         continue;
       }

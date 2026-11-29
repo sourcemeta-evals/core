@@ -106,6 +106,28 @@ struct Inputs {
   std::vector<sourcemeta::core::JSON::String> accounted;
 };
 
+// A path spelled out as its tokens says which of them name a property and
+// which name an index, which a path spelled as a pointer cannot: a token of
+// digits alone parses as an index there
+auto to_path(const sourcemeta::core::JSON &path) -> sourcemeta::core::Pointer {
+  if (path.is_string()) {
+    return sourcemeta::core::to_pointer(path.to_string());
+  }
+
+  sourcemeta::core::Pointer result;
+  result.reserve(path.size());
+  for (const auto &token : path.as_array()) {
+    if (token.is_string()) {
+      result.push_back(token.to_string());
+    } else {
+      result.push_back(static_cast<sourcemeta::core::Pointer::Token::Index>(
+          to_count(token)));
+    }
+  }
+
+  return result;
+}
+
 auto make_inputs(const sourcemeta::core::JSON &test) -> Inputs {
   Inputs inputs;
   const auto *raw_dialect{test.try_at("defaultDialect")};
@@ -141,8 +163,7 @@ auto make_inputs(const sourcemeta::core::JSON &test) -> Inputs {
   // Every pointer has to be in its final place before anything points into it
   inputs.path_storage.reserve(raw_paths->size());
   for (const auto &path : raw_paths->as_array()) {
-    inputs.path_storage.push_back(
-        sourcemeta::core::to_pointer(path.to_string()));
+    inputs.path_storage.push_back(to_path(path));
   }
 
   inputs.paths.reserve(inputs.path_storage.size());
