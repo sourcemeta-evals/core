@@ -5351,10 +5351,14 @@ TEST(request_headers_reject_a_non_string_jsonrpc) {
       {"2026-07-28"}};
   const auto envelope{sourcemeta::core::parse_json(
       R"JSON({ "jsonrpc": 2, "id": 0, "method": "tools/list" })JSON")};
-  EXPECT_TRUE(sourcemeta::core::mcp_validate_request_headers(
-                  sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                  "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
-                  .has_value());
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
+                .value()
+                .at("error")
+                .at("message")
+                .to_string(),
+            "Invalid Request");
 }
 
 TEST(request_headers_reject_another_jsonrpc_revision) {
@@ -5362,10 +5366,14 @@ TEST(request_headers_reject_another_jsonrpc_revision) {
       {"2026-07-28"}};
   const auto envelope{sourcemeta::core::parse_json(
       R"JSON({ "jsonrpc": "1.0", "id": 0, "method": "tools/list" })JSON")};
-  EXPECT_TRUE(sourcemeta::core::mcp_validate_request_headers(
-                  sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                  "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
-                  .has_value());
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
+                .value()
+                .at("error")
+                .at("message")
+                .to_string(),
+            "Invalid Request");
 }
 
 TEST(request_headers_reject_a_non_string_method) {
@@ -5373,10 +5381,14 @@ TEST(request_headers_reject_a_non_string_method) {
       {"2026-07-28"}};
   const auto envelope{sourcemeta::core::parse_json(
       R"JSON({ "jsonrpc": "2.0", "id": 0, "method": 7 })JSON")};
-  EXPECT_TRUE(sourcemeta::core::mcp_validate_request_headers(
-                  sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                  "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
-                  .has_value());
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
+                .value()
+                .at("error")
+                .at("message")
+                .to_string(),
+            "Invalid Request");
 }
 
 TEST(request_headers_reject_an_envelope_carrying_a_result) {
@@ -5385,10 +5397,14 @@ TEST(request_headers_reject_an_envelope_carrying_a_result) {
   const auto envelope{sourcemeta::core::parse_json(R"JSON({
     "jsonrpc": "2.0", "id": 0, "method": "tools/list", "result": {}
   })JSON")};
-  EXPECT_TRUE(sourcemeta::core::mcp_validate_request_headers(
-                  sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                  "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
-                  .has_value());
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
+                .value()
+                .at("error")
+                .at("message")
+                .to_string(),
+            "Invalid Request");
 }
 
 TEST(request_headers_reject_an_envelope_carrying_an_error) {
@@ -5397,10 +5413,14 @@ TEST(request_headers_reject_an_envelope_carrying_an_error) {
   const auto envelope{sourcemeta::core::parse_json(R"JSON({
     "jsonrpc": "2.0", "id": 0, "method": "tools/list", "error": {}
   })JSON")};
-  EXPECT_TRUE(sourcemeta::core::mcp_validate_request_headers(
-                  sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                  "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
-                  .has_value());
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
+                .value()
+                .at("error")
+                .at("message")
+                .to_string(),
+            "Invalid Request");
 }
 
 // Metadata that is not an object makes the parameters themselves invalid,
@@ -5434,10 +5454,14 @@ TEST(request_headers_reject_a_non_string_body_protocol_version) {
       "_meta": { "io.modelcontextprotocol/protocolVersion": 1 }
     }
   })JSON")};
-  EXPECT_TRUE(sourcemeta::core::mcp_validate_request_headers(
-                  sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                  "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
-                  .has_value());
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
+                .value()
+                .at("error")
+                .at("message")
+                .to_string(),
+            "Invalid params: missing or malformed protocol metadata");
 }
 
 // A routing header carries a field value, so one that is not a plain one is
@@ -5456,11 +5480,14 @@ TEST(request_headers_reject_a_malformed_protocol_version_header) {
       }
     }
   })JSON")};
-  EXPECT_TRUE(sourcemeta::core::mcp_validate_request_headers(
-                  sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                  " 2026-07-28", "tools/list", std::nullopt, envelope,
-                  SUPPORTED)
-                  .has_value());
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                " 2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
+                .value()
+                .at("error")
+                .at("message")
+                .to_string(),
+            "Missing or malformed MCP-Protocol-Version");
 }
 
 TEST(request_headers_reject_a_malformed_method_header) {
@@ -5477,11 +5504,14 @@ TEST(request_headers_reject_a_malformed_method_header) {
       }
     }
   })JSON")};
-  EXPECT_TRUE(sourcemeta::core::mcp_validate_request_headers(
-                  sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                  "2026-07-28", " tools/list", std::nullopt, envelope,
-                  SUPPORTED)
-                  .has_value());
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", " tools/list", std::nullopt, envelope, SUPPORTED)
+                .value()
+                .at("error")
+                .at("message")
+                .to_string(),
+            "Missing or malformed Mcp-Method");
 }
 
 // A header the routing does not claim is left where it is
@@ -5584,11 +5614,15 @@ TEST(request_headers_reject_an_encoded_name_naming_something_else) {
       }
     }
   })JSON")};
-  EXPECT_TRUE(sourcemeta::core::mcp_validate_request_headers(
-                  sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                  "2026-07-28", "tools/call", "=?base64?dG9vbA==?=", envelope,
-                  SUPPORTED)
-                  .has_value());
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", "tools/call", "=?base64?dG9vbA==?=", envelope,
+                SUPPORTED)
+                .value()
+                .at("error")
+                .at("message")
+                .to_string(),
+            "Header mismatch");
 }
 
 // A name that is not a plain field value cannot be carried by a plain header,
@@ -5608,8 +5642,12 @@ TEST(request_headers_reject_a_plain_header_for_a_padded_name) {
       }
     }
   })JSON")};
-  EXPECT_TRUE(sourcemeta::core::mcp_validate_request_headers(
-                  sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                  "2026-07-28", "tools/call", "tool", envelope, SUPPORTED)
-                  .has_value());
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", "tools/call", "tool", envelope, SUPPORTED)
+                .value()
+                .at("error")
+                .at("message")
+                .to_string(),
+            "Header mismatch");
 }
