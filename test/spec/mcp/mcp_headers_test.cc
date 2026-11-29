@@ -2660,6 +2660,29 @@ TEST(encoded_name_header_roundtrip_base64_marker) {
                    .has_value());
 }
 
+// Markers that overlap enclose no body for a reader to decode, so a value
+// spelled that way is held against the body as it reads
+TEST(name_header_with_overlapping_markers_is_read_literally) {
+  constexpr std::array<sourcemeta::core::JSON::StringView, 4> SUPPORTED{
+      {"2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"}};
+  auto value{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 0,
+    "method": "tools/call",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      }
+    }
+  })JSON")};
+  value.at("params").assign("name", sourcemeta::core::JSON{"=?base64?="});
+  EXPECT_FALSE(sourcemeta::core::mcp_validate_request_headers(
+                   sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                   "2026-07-28", "tools/call", "=?base64?=", value, SUPPORTED)
+                   .has_value());
+}
+
 // A space between the visible characters is printable ASCII, so a value
 // carrying one travels literally. Only a leading or trailing space forces the
 // encoded form
@@ -4884,11 +4907,12 @@ TEST(header_encoder_leaves_an_unterminated_marker_alone) {
             "=?base64?x");
 }
 
-// The two markers around an empty body are eleven octets, so a ten octet value
-// that shares one octet between them is not the encoded form
-TEST(header_encoder_leaves_overlapping_markers_alone) {
+// A value that shares one octet between the two markers is not the encoded
+// form, but it reads as the sentinel pattern all the same, so it is encoded
+// rather than carried as it reads
+TEST(header_encoder_encodes_overlapping_markers) {
   EXPECT_EQ(sourcemeta::core::mcp_encode_header_value("=?base64?="),
-            "=?base64?=");
+            "=?base64?PT9iYXNlNjQ/PQ==?=");
 }
 
 // The shortest encoded form is the two markers around an empty body, so a

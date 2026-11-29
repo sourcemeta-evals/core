@@ -309,14 +309,26 @@ inline auto mcp_is_plain_header_value(const JSON::StringView value) noexcept
 inline constexpr auto MCP_HEADER_SENTINEL_PREFIX{"=?base64?"sv};
 inline constexpr auto MCP_HEADER_SENTINEL_SUFFIX{"?="sv};
 
-// The shortest form accepted is the two markers alone, around an empty body.
-// A conforming producer never emits one, since a value that encodes to nothing
-// is empty and an empty value needs no encoding, but reading one back costs
-// nothing and the original rule was no stricter
-inline auto mcp_is_encoded_header_value(const JSON::StringView value) noexcept
+// A value "matches the sentinel pattern" when it "starts with =?base64? and
+// ends with ?=", which a value short enough to share an octet between the two
+// markers still does. That value is not an encoded form, but a reader holding
+// the same pattern cannot tell, which is the ambiguity a producer encodes to
+// avoid
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#value-encoding
+inline auto mcp_matches_header_sentinel(const JSON::StringView value) noexcept
     -> bool {
   return value.starts_with(MCP_HEADER_SENTINEL_PREFIX) &&
-         value.ends_with(MCP_HEADER_SENTINEL_SUFFIX) &&
+         value.ends_with(MCP_HEADER_SENTINEL_SUFFIX);
+}
+
+// The shortest form a reader accepts is the two markers alone, around an empty
+// body. A conforming producer never emits one, since a value that encodes to
+// nothing is empty and an empty value needs no encoding, but reading one back
+// costs nothing and the original rule was no stricter. Anything shorter leaves
+// the two markers overlapping and encloses no body to decode
+inline auto mcp_is_encoded_header_value(const JSON::StringView value) noexcept
+    -> bool {
+  return mcp_matches_header_sentinel(value) &&
          value.size() >= MCP_HEADER_SENTINEL_PREFIX.size() +
                              MCP_HEADER_SENTINEL_SUFFIX.size();
 }

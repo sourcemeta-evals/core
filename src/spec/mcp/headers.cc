@@ -331,7 +331,7 @@ auto mcp_request_name_from_body(const sourcemeta::core::JSON &envelope)
 auto mcp_encode_header_value(const JSON::StringView value) -> std::string {
   internal::require(is_valid_utf8(value), "MCP header values must be UTF-8");
   if (sourcemeta::core::mcp_is_plain_header_value(value) &&
-      !sourcemeta::core::mcp_is_encoded_header_value(value)) {
+      !sourcemeta::core::mcp_matches_header_sentinel(value)) {
     return std::string{value};
   }
   return std::string{sourcemeta::core::MCP_HEADER_SENTINEL_PREFIX} +
