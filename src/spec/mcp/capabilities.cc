@@ -77,6 +77,30 @@ auto emit_capability(
   }
   result.assign_assume_new(JSON::String{name}, std::move(settings), hash);
 }
+
+// A revision before the modes existed knows one kind of elicitation, and that
+// kind is the form one, which is why a bare declaration reads as the form kind
+// everywhere else here. A client that only takes the url kind therefore
+// declares nothing to such a peer, since the bare declaration it would
+// otherwise carry claims the one thing that client cannot do
+// https://modelcontextprotocol.io/specification/2025-06-18/schema#clientcapabilities
+auto declares_elicitation(
+    const sourcemeta::core::MCPProtocolVersion version,
+    const sourcemeta::core::MCPClientCapabilities &capabilities) -> bool {
+  if (!sourcemeta::core::mcp_protocol_version_at_least(
+          version, sourcemeta::core::MCPProtocolVersion::V_2025_06_18)) {
+    return false;
+  }
+
+  if (sourcemeta::core::mcp_protocol_version_at_least(
+          version, sourcemeta::core::MCPProtocolVersion::V_2025_11_25)) {
+    return capabilities.elicitation || capabilities.elicitation_form ||
+           capabilities.elicitation_url;
+  }
+
+  return capabilities.elicitation_form ||
+         (capabilities.elicitation && !capabilities.elicitation_url);
+}
 } // namespace
 
 namespace sourcemeta::core {
@@ -250,10 +274,7 @@ auto mcp_serialize_client_capabilities(
                              sourcemeta::core::MCP_HASH_SAMPLING);
   }
 
-  if (mcp_protocol_version_at_least(version,
-                                    MCPProtocolVersion::V_2025_06_18) &&
-      (capabilities.elicitation || capabilities.elicitation_form ||
-       capabilities.elicitation_url)) {
+  if (declares_elicitation(version, capabilities)) {
     auto elicitation_object{capability_settings(
         capabilities, "elicitation", sourcemeta::core::MCP_HASH_ELICITATION)};
     if (!mcp_protocol_version_at_least(version,

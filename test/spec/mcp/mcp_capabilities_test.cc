@@ -405,6 +405,52 @@ TEST(serialize_client_capabilities_downgrade_drops_elicitation_sub_flags) {
           R"JSON({ "elicitation": { "custom": {} } })JSON"));
 }
 
+// A peer that predates the modes reads a bare declaration as the form kind, so
+// a client that takes only the url kind declares nothing to it rather than
+// claiming the one kind it cannot take
+TEST(serialize_client_capabilities_downgrade_drops_a_url_only_elicitation) {
+  const auto capabilities{sourcemeta::core::mcp_parse_client_capabilities(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+      sourcemeta::core::parse_json(
+          R"JSON({ "elicitation": { "url": {} } })JSON"))};
+  EXPECT_EQ(
+      sourcemeta::core::mcp_serialize_client_capabilities(
+          sourcemeta::core::MCPProtocolVersion::V_2025_06_18, capabilities),
+      sourcemeta::core::parse_json(R"JSON({})JSON"));
+}
+
+TEST(serialize_client_capabilities_keeps_a_url_only_elicitation_on_2025_11_25) {
+  const auto capabilities{sourcemeta::core::mcp_parse_client_capabilities(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+      sourcemeta::core::parse_json(
+          R"JSON({ "elicitation": { "url": {} } })JSON"))};
+  EXPECT_EQ(
+      sourcemeta::core::mcp_serialize_client_capabilities(
+          sourcemeta::core::MCPProtocolVersion::V_2025_11_25, capabilities),
+      sourcemeta::core::parse_json(
+          R"JSON({ "elicitation": { "url": {} } })JSON"));
+}
+
+// The form kind is the one a peer that predates the modes understands, so a
+// client that takes it declares elicitation to that peer
+TEST(serialize_client_capabilities_downgrade_keeps_a_form_only_elicitation) {
+  sourcemeta::core::MCPClientCapabilities capabilities;
+  capabilities.elicitation_form = true;
+  EXPECT_EQ(
+      sourcemeta::core::mcp_serialize_client_capabilities(
+          sourcemeta::core::MCPProtocolVersion::V_2025_06_18, capabilities),
+      sourcemeta::core::parse_json(R"JSON({ "elicitation": {} })JSON"));
+}
+
+TEST(serialize_client_capabilities_downgrade_keeps_a_bare_elicitation) {
+  sourcemeta::core::MCPClientCapabilities capabilities;
+  capabilities.elicitation = true;
+  EXPECT_EQ(
+      sourcemeta::core::mcp_serialize_client_capabilities(
+          sourcemeta::core::MCPProtocolVersion::V_2025_06_18, capabilities),
+      sourcemeta::core::parse_json(R"JSON({ "elicitation": {} })JSON"));
+}
+
 TEST(serialize_client_capabilities_roundtrip_2025_11_25) {
   const auto source{sourcemeta::core::parse_json(
       R"JSON({
