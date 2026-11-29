@@ -445,6 +445,43 @@ TEST(a_term_opening_with_a_colon_expands_onto_the_vocabulary) {
   EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
 }
 
+TEST(a_self_referential_term_opening_with_a_colon_rides_the_vocabulary) {
+  // A colon opening the term is no compact IRI divider: the step reads "a
+  // colon (:) at any position other than as the first character", so the
+  // term resolves through the vocabulary like any colon-free one (JSON-LD
+  // 1.1 API Section 4.2.2 step 13)
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "@vocab": "http://v/", ":foo": ":foo" },
+    ":foo": "x"
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "http://v/:foo": [ { "@value": "x" } ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(a_self_referential_term_opening_with_a_colon_and_carrying_another) {
+  // As above: a second colon standing past the opening one still makes no
+  // compact IRI of the term and no IRI either, so the vocabulary carries
+  // the whole term
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "@vocab": "http://v/", ":a:b": ":a:b" },
+    ":a:b": "x"
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "http://v/:a:b": [ { "@value": "x" } ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
 TEST(type_coercion_to_id) {
   const auto input = sourcemeta::core::parse_json(R"({
     "@context": {
@@ -1234,6 +1271,70 @@ TEST(type_map_string_value_uses_the_property_scoped_context) {
         {
           "@id": "http://scoped.example/baz",
           "@type": [ "http://example.org/ns/bar" ]
+        }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(a_type_map_key_without_a_scoped_context_restores_the_outer_context) {
+  // A type map hands its members the previous context whether or not the
+  // key layers a scope of its own on top: "If container mapping includes
+  // @id or @type, initialize map context to the previous context from
+  // active context if it exists" (JSON-LD 1.1 API Section 5.1.2 step
+  // 13.8.3), so the member parts from the enclosing type-scoped mapping
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": {
+      "name": "urn:outer",
+      "p": { "@id": "urn:p", "@container": "@type" },
+      "T": { "@id": "urn:T", "@context": { "name": "urn:inner" } }
+    },
+    "@type": "T",
+    "p": { "urn:Key": { "name": "value" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "@type": [ "urn:T" ],
+      "urn:p": [
+        {
+          "@type": [ "urn:Key" ],
+          "urn:outer": [ { "@value": "value" } ]
+        }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(a_type_map_key_redefined_by_its_own_scoped_context_keeps_its_mapping) {
+  // The key's scoped context governs the entry's values alone: the key
+  // expands under the enclosing context, whose mapping names urn:T, as
+  // "Initialize expanded index to the result of IRI expanding index"
+  // (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.4) names no other
+  // context. jsonld.js layers the scoped context over the key first and
+  // reads urn:inner, a reading neither the spec text nor the editor's
+  // Ruby implementation shares
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": {
+      "T": {
+        "@id": "urn:T",
+        "@context": { "T": "urn:inner", "q": "urn:scoped-q" }
+      },
+      "p": { "@id": "urn:p", "@container": "@type" }
+    },
+    "p": { "T": { "q": "v" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "urn:p": [
+        {
+          "urn:scoped-q": [ { "@value": "v" } ],
+          "@type": [ "urn:T" ]
         }
       ]
     }
@@ -2803,6 +2904,277 @@ TEST(resolved_property_valued_index_control) {
   EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
 }
 
+TEST(a_graph_index_term_redefined_as_a_graph_alias_prepends_the_reference) {
+  // The index property re-expands against the context in force where the
+  // member expands, so a later context aliasing it onto the graph keyword
+  // lands the expanded index among the members already gathered, which the
+  // step keeps: "an array consisting of re-expanded index followed by the
+  // existing values" (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.7.2)
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": [
+      {
+        "g": "urn:g",
+        "p": {
+          "@id": "urn:p",
+          "@container": [ "@graph", "@index" ],
+          "@index": "g"
+        }
+      },
+      { "g": "@graph" }
+    ],
+    "p": { "k": { "@id": "urn:a", "urn:q": "v" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "urn:p": [
+        {
+          "@graph": [
+            { "@id": "k" },
+            { "@id": "urn:a", "urn:q": [ { "@value": "v" } ] }
+          ]
+        }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(a_graph_index_term_redefined_as_a_graph_alias_with_a_keyword_form_key) {
+  // As above, with a key of keyword form, which identifier expansion
+  // answers nothing for, leaving a null reference among the members the
+  // way jsonld.js does
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": [
+      {
+        "g": "urn:g",
+        "p": {
+          "@id": "urn:p",
+          "@container": [ "@graph", "@index" ],
+          "@index": "g"
+        }
+      },
+      { "g": "@graph" }
+    ],
+    "p": { "@kw": { "@id": "urn:a", "urn:q": "v" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "urn:p": [
+        {
+          "@graph": [
+            { "@id": null },
+            { "@id": "urn:a", "urn:q": [ { "@value": "v" } ] }
+          ]
+        }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(an_index_term_redefined_as_an_identifier_alias_joins_the_identifier) {
+  // An index property aliased onto the identifier keyword takes the bare
+  // IRI expansion of the key, and the identifier the member already names
+  // joins the array rather than being read as one, the way jsonld.js
+  // prepends onto an existing scalar (JSON-LD 1.1 API Section 5.1.2 steps
+  // 13.8.3.7.1 and 13.8.3.7.2)
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": [
+      {
+        "prop": "urn:prop",
+        "p": { "@id": "urn:p", "@container": "@index", "@index": "prop" }
+      },
+      { "prop": "@id" }
+    ],
+    "p": { "i": { "@id": "urn:child" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "urn:p": [
+        { "@id": [ "i", "urn:child" ] }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(an_index_term_redefined_as_an_identifier_alias_with_a_keyword_form_key) {
+  // As above, with a key of keyword form, which identifier expansion
+  // answers nothing for, leaving a null the way jsonld.js does
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": [
+      {
+        "prop": "urn:prop",
+        "p": { "@id": "urn:p", "@container": "@index", "@index": "prop" }
+      },
+      { "prop": "@id" }
+    ],
+    "p": { "@kw": { "urn:q": "v" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "urn:p": [
+        { "urn:q": [ { "@value": "v" } ], "@id": [ null ] }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(an_index_term_redefined_as_an_index_alias_keeps_the_key_as_written) {
+  // A property standing for any other keyword keeps the key as written
+  // rather than expanding it as a value, the way jsonld.js withholds value
+  // expansion from keyword values (JSON-LD 1.1 API Section 5.3.2)
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": [
+      {
+        "prop": "urn:prop",
+        "p": { "@id": "urn:p", "@container": "@index", "@index": "prop" }
+      },
+      { "prop": "@index" }
+    ],
+    "p": { "i": { "@id": "urn:child" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "urn:p": [
+        { "@id": "urn:child", "@index": [ "i" ] }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(an_index_term_redefined_as_a_type_alias_prepends_the_key) {
+  // A property aliased onto the type keyword takes the vocabulary expansion
+  // of the key and prepends it to the types the member already names, the
+  // way jsonld.js expands a value whose property stands for the type
+  // keyword (JSON-LD 1.1 API Section 5.3.2)
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": [
+      {
+        "prop": "urn:prop",
+        "p": { "@id": "urn:p", "@container": "@index", "@index": "prop" }
+      },
+      { "prop": "@type" }
+    ],
+    "p": { "i": { "@type": "urn:T" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "urn:p": [
+        { "@type": [ "i", "urn:T" ] }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(an_index_term_redefined_as_a_graph_alias_adds_a_node_reference) {
+  // A property aliased onto the graph keyword takes the identifier
+  // expansion a graph entry asks for, a node reference the way jsonld.js
+  // re-expands the index there, in an index container as in a graph one
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": [
+      {
+        "prop": "urn:prop",
+        "p": { "@id": "urn:p", "@container": "@index", "@index": "prop" }
+      },
+      { "prop": "@graph" }
+    ],
+    "p": { "i": { "urn:q": "v" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "urn:p": [
+        { "urn:q": [ { "@value": "v" } ], "@graph": [ { "@id": "i" } ] }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(a_graph_index_term_redefined_as_an_identifier_alias_names_the_wrapper) {
+  // In a graph container, the aliased index lands on the graph wrapper, so
+  // an identifier alias names the graph with the bare IRI expansion of the
+  // key (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.7.2)
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": [
+      {
+        "prop": "urn:prop",
+        "p": {
+          "@id": "urn:p",
+          "@container": [ "@graph", "@index" ],
+          "@index": "prop"
+        }
+      },
+      { "prop": "@id" }
+    ],
+    "p": { "i": { "urn:q": "v" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "urn:p": [
+        {
+          "@graph": [ { "urn:q": [ { "@value": "v" } ] } ],
+          "@id": [ "i" ]
+        }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(a_graph_index_term_redefined_as_an_identifier_alias_joins_the_graph_name) {
+  // As above, with a member that already arrives as a named graph, whose
+  // name joins the array rather than being read as one, the way jsonld.js
+  // prepends onto an existing scalar (JSON-LD 1.1 API Section 5.1.2 step
+  // 13.8.3.7.2)
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": [
+      {
+        "prop": "urn:prop",
+        "p": {
+          "@id": "urn:p",
+          "@container": [ "@graph", "@index" ],
+          "@index": "prop"
+        }
+      },
+      { "prop": "@id" }
+    ],
+    "p": { "i": { "@graph": { "urn:q": "v" }, "@id": "urn:g" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "urn:p": [
+        {
+          "@graph": [ { "urn:q": [ { "@value": "v" } ] } ],
+          "@id": [ "i", "urn:g" ]
+        }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
 TEST(nest_expands_in_1_1) {
   const auto input = sourcemeta::core::parse_json(R"({
     "urn:q": "y",
@@ -3300,13 +3672,57 @@ TEST(context_defines_a_compact_iri_string_term_before_its_prefix) {
 // written. The underscore keeps it from reading as a scheme RFC 3987 defines,
 // so nothing else could have resolved it either
 TEST(context_defines_a_compact_iri_term_whose_prefix_has_no_term) {
+  // The mapping stays as written when its prefix names no term, provided it
+  // is IRI shaped, the way jsonld.js keeps ex:foo while refusing a mapping
+  // whose scheme no IRI grammar admits
   const auto input = sourcemeta::core::parse_json(R"({
-    "@context": { "bar": "ex_:foo" },
+    "@context": { "bar": "ex:foo" },
     "bar": "x"
   })");
 
   const auto expected = sourcemeta::core::parse_json(R"([
-    { "ex_:foo": [ { "@value": "x" } ] }
+    { "ex:foo": [ { "@value": "x" } ] }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(context_defines_a_term_mapping_to_a_blank_node) {
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "bar": "_:b0" },
+    "bar": "x"
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    { "_:b0": [ { "@value": "x" } ] }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(context_defines_a_term_whose_mapping_ends_at_its_colon) {
+  // A scheme followed by nothing is still an IRI, which jsonld.js likewise
+  // accepts as a term mapping
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "bar": "ex:" },
+    "bar": "x"
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    { "ex:": [ { "@value": "x" } ] }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(reverse_term_mapping_to_a_blank_node) {
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "p": { "@reverse": "_:x" } },
+    "p": { "@id": "urn:n" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    { "@reverse": { "_:x": [ { "@id": "urn:n" } ] } }
   ])");
 
   EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
@@ -3625,15 +4041,20 @@ TEST(context_version_that_is_an_integer) {
   }
 }
 
-// JSON-LD 1.1 API Section 5.1.2 drops a value object that says how to read a
-// value without carrying one, since an index alone names nothing either
-TEST(value_object_with_a_language_and_no_value_is_dropped) {
+// JSON-LD 1.1 API Section 5.1.2 step 18 nulls a map holding only a
+// language, and a language beside an index is no such map, so it stays the
+// way jsonld.js keeps it
+TEST(value_object_with_a_language_and_an_index_but_no_value_is_kept) {
   const auto input = sourcemeta::core::parse_json(R"({
     "http://example.com/p": { "@language": "en", "@index": "i" }
   })");
 
-  EXPECT_EQ(sourcemeta::core::jsonld_expand(input),
-            sourcemeta::core::parse_json("[]"));
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "http://example.com/p": [ { "@index": "i", "@language": "en" } ]
+    }
+  ])");
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
 }
 
 TEST(value_object_with_a_language_and_an_identifier_is_kept) {

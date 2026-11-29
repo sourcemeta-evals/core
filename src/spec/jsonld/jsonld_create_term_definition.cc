@@ -82,13 +82,16 @@ auto finalize_definition(ExpansionState &state, ActiveContext &active_context,
 // and may not stand in for the keyword that carries a context (JSON-LD 1.1 API
 // Section 4.2.2 step 16.2.3). Both refusals are live: a value leaning on a
 // term that gave up its own mapping expands to nothing and arrives absent,
-// and a value that stays a relative reference carries no colon
+// and a colon alone does not make an IRI, as a value shaped like ex_:foo
+// carries one behind no scheme the IRI grammar admits, which jsonld.js
+// likewise refuses
 auto check_iri_mapping(const std::optional<JSON::String> &mapping,
                        const WeakPointer &term_pointer,
                        const std::initializer_list<JSON::StringView> children)
     -> void {
   if (!mapping.has_value() ||
-      (!is_keyword(mapping.value()) && !mapping.value().contains(':'))) {
+      (!is_keyword(mapping.value()) && !URI::is_iri(mapping.value()) &&
+       !mapping.value().starts_with("_:"))) {
     throw JSONLDError("Invalid IRI mapping", term_pointer, children);
   }
 
@@ -222,9 +225,13 @@ auto create_term_definition(ExpansionState &state,
       return;
     }
     if (string_value == term) {
-      // A self-referential simple term resolves through the term itself.
+      // A self-referential simple term resolves through the term itself. The
+      // step reads "a colon (:) at any position other than as the first
+      // character", so a term opening with a colon is no compact IRI and
+      // resolves through the vocabulary below instead (JSON-LD 1.1 API
+      // Section 4.2.2 step 13)
       const auto colon{term.find(':')};
-      if (colon != JSON::String::npos) {
+      if (colon != JSON::String::npos && colon != 0) {
         const auto prefix{term.substr(0, colon)};
         const auto suffix{term.substr(colon + 1)};
         // A term is only ever made while a map of them is being read, so the
@@ -352,8 +359,12 @@ auto create_term_definition(ExpansionState &state,
 
       const bool keyword_of_1_1{type.value() == KEYWORD_JSON ||
                                 type.value() == KEYWORD_NONE};
+      // The third asks for an IRI proper, which a colon alone does not make:
+      // a value shaped like 1bad:type carries a colon and still names
+      // nothing, as no scheme opens with a digit (JSON-LD 1.1 API Section
+      // 4.2.2 step 12)
       if (type.value() != KEYWORD_ID && type.value() != KEYWORD_VOCAB &&
-          !keyword_of_1_1 && !type.value().contains(':')) {
+          !keyword_of_1_1 && !URI::is_iri(type.value())) {
         throw JSONLDError("Invalid type mapping", term_pointer, {KEYWORD_TYPE});
       }
 
@@ -388,9 +399,14 @@ auto create_term_definition(ExpansionState &state,
       // Expansion answers nothing for a value shaped like a keyword, which
       // the step above has already left alone, and for a reference to a term
       // that gave up its mapping, so the guard below settles both that the
-      // expansion named anything and that the name is an absolute IRI
+      // expansion named anything and that the name is an IRI or a blank
+      // node: "If the result does not have the form of an IRI or a blank
+      // node identifier, an invalid IRI mapping error has been detected"
+      // (JSON-LD 1.1 API Section 4.2.2 step 14.3), a form a colon behind no
+      // scheme does not reach, which jsonld.js likewise refuses
       if (!definition.iri.has_value() ||
-          !definition.iri.value().contains(':')) {
+          (!URI::is_iri(definition.iri.value()) &&
+           !definition.iri.value().starts_with("_:"))) {
         throw JSONLDError("Invalid IRI mapping", term_pointer,
                           {KEYWORD_REVERSE});
       }

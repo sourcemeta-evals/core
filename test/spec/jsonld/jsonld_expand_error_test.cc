@@ -582,6 +582,27 @@ TEST(shorthand_term_definition_invalid_iri_mapping) {
                              "Invalid IRI mapping", "/@context/term");
 }
 
+TEST(term_mapping_with_a_malformed_scheme) {
+  // A colon alone does not make an IRI: ex_ opens no scheme the IRI grammar
+  // admits, and the prefix names no term, so the mapping names nothing, the
+  // way jsonld.js refuses it
+  const auto input = sourcemeta::core::parse_json(
+      R"({ "@context": { "bar": "ex_:foo" }, "bar": "x" })");
+
+  EXPECT_JSONLD_EXPAND_ERROR(sourcemeta::core::jsonld_expand(input),
+                             "Invalid IRI mapping", "/@context/bar");
+}
+
+TEST(reverse_mapping_with_a_malformed_scheme) {
+  // As above for a reverse mapping, whose scheme no IRI grammar opens with a
+  // digit (JSON-LD 1.1 API Section 4.2.2 step 14.3)
+  const auto input = sourcemeta::core::parse_json(
+      R"({ "@context": { "p": { "@reverse": "1:x" } }, "p": { "@id": "urn:n" } })");
+
+  EXPECT_JSONLD_EXPAND_ERROR(sourcemeta::core::jsonld_expand(input),
+                             "Invalid IRI mapping", "/@context/p/@reverse");
+}
+
 TEST(shorthand_term_definition_aliasing_context) {
   const auto input =
       sourcemeta::core::parse_json(R"({ "@context": { "term": "@context" } })");
@@ -3597,6 +3618,16 @@ TEST(self_referential_term_without_a_vocabulary_is_refused) {
                              "Invalid IRI mapping", "/@context/bar");
 }
 
+TEST(a_self_referential_term_opening_with_a_colon_without_a_vocabulary) {
+  // As above: an opening colon makes no compact IRI of the term, so without
+  // a vocabulary it maps to nothing (JSON-LD 1.1 API Section 4.2.2 step 13)
+  const auto input =
+      sourcemeta::core::parse_json(R"({ "@context": { ":foo": ":foo" } })");
+
+  EXPECT_JSONLD_EXPAND_ERROR(sourcemeta::core::jsonld_expand(input),
+                             "Invalid IRI mapping", "/@context/:foo");
+}
+
 TEST(list_container_of_lists_under_no_active_property_in_1_0) {
   // A list container gathers the items it is given, and JSON-LD 1.0 refuses a
   // list among them whichever keyword hands them over. The term stands at the
@@ -3781,4 +3812,14 @@ TEST(an_object_alias_of_the_context_keyword_is_refused_as_an_alias) {
   })");
   EXPECT_JSONLD_EXPAND_ERROR(sourcemeta::core::jsonld_expand(input),
                              "Invalid keyword alias", "/@context/a:b/@id");
+}
+
+TEST(type_mapping_with_a_digit_opened_scheme) {
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "p": { "@id": "urn:p", "@type": "1bad:type" } },
+    "p": "v"
+  })");
+
+  EXPECT_JSONLD_EXPAND_ERROR(sourcemeta::core::jsonld_expand(input),
+                             "Invalid type mapping", "/@context/p/@type");
 }
