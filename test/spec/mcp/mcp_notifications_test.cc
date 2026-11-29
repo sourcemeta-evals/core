@@ -925,6 +925,43 @@ TEST(make_notification_rejects_unreadable_subscription_identifier) {
                      "Invalid subscription notification context");
 }
 
+// What a client reads off the wire is the identifier the notification carries,
+// so the caller's own metadata names a subscription just as the explicit
+// argument does
+TEST(make_notification_rejects_a_metadata_subscription_on_2025_11_25) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         true, "notifications/tools/list_changed",
+                         sourcemeta::core::parse_json(R"JSON({
+            "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
+          })JSON"),
+                         std::nullopt),
+                     "Invalid subscription notification context");
+}
+
+TEST(make_notification_rejects_a_metadata_subscription_from_client) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         false, "notifications/cancelled",
+                         sourcemeta::core::parse_json(R"JSON({
+            "requestId": 1,
+            "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
+          })JSON"),
+                         std::nullopt),
+                     "Invalid subscription notification context");
+}
+
+TEST(make_notification_rejects_an_unreadable_metadata_subscription) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         true, "notifications/tools/list_changed",
+                         sourcemeta::core::parse_json(R"JSON({
+            "_meta": { "io.modelcontextprotocol/subscriptionId": null }
+          })JSON"),
+                         std::nullopt),
+                     "Invalid subscription notification context");
+}
+
 TEST(make_notification_tools_list_changed_on_an_acknowledged_subscription) {
   sourcemeta::core::MCPSubscriptionFilter acknowledged;
   acknowledged.tools_list_changed = true;
@@ -1465,6 +1502,30 @@ TEST(make_notification_message_cannot_use_a_subscription_stream) {
                              })JSON"),
                          sourcemeta::core::JSON{1}, nullptr,
                          &context.second.value()),
+                     "Logging cannot be sent on a subscription stream");
+}
+
+// A logging notification names no subscription however the name got there, so
+// the caller's own metadata is held to the same rule as the explicit argument
+TEST(make_notification_message_cannot_name_a_subscription_in_metadata) {
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/logLevel": "info"
+    }
+  })JSON")};
+  const auto context{
+      sourcemeta::core::mcp_validate_request_parameters(parameters)};
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         true, "notifications/message",
+                         sourcemeta::core::parse_json(R"JSON({
+            "level": "info",
+            "data": "hello",
+            "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
+          })JSON"),
+                         std::nullopt, nullptr, &context.second.value()),
                      "Logging cannot be sent on a subscription stream");
 }
 

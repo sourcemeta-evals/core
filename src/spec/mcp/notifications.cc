@@ -40,6 +40,22 @@ auto resolve_level(const sourcemeta::core::JSON *level)
 
   return sourcemeta::core::mcp_resolve_log_level(level->to_string());
 }
+
+// The subscription a caller's own metadata already names, which travels as it
+// reads when no explicit identifier replaces it
+auto subscription_in_metadata(const sourcemeta::core::JSON &parameters)
+    -> const sourcemeta::core::JSON * {
+  const auto *meta{parameters.try_at("_meta", sourcemeta::core::MCP_HASH_META)};
+  // Metadata that is not an object was turned down before reaching here, so
+  // what is left to ask is whether it is there at all
+  assert((meta == nullptr) || meta->is_object());
+  if (meta == nullptr) {
+    return nullptr;
+  }
+
+  return meta->try_at("io.modelcontextprotocol/subscriptionId",
+                      sourcemeta::core::MCP_HASH_META_SUBSCRIPTION_ID);
+}
 } // namespace
 
 namespace sourcemeta::core {
@@ -168,6 +184,13 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                     "Notification has an invalid revision or direction");
   internal::require(parameters.is_object() && internal::valid_meta(parameters),
                     "Invalid notification parameters");
+  // What the notification goes out naming is the explicit identifier when
+  // there is one, and whatever the caller's own metadata already named
+  // otherwise, since nothing below replaces it. The rules are about the
+  // identifier a client reads off the wire rather than about how it got there
+  const auto *carried_subscription{subscription_id
+                                       ? &*subscription_id
+                                       : subscription_in_metadata(parameters)};
   if (version == MCPProtocolVersion::V_2026_07_28) {
     if (const auto *meta{
             parameters.try_at("_meta", sourcemeta::core::MCP_HASH_META)};
@@ -182,7 +205,7 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                             request_context->protocol_version == version &&
                             request_context->log_level,
                         "Logging requires an explicit per-request opt-in");
-      internal::require(!subscription_id.has_value(),
+      internal::require(carried_subscription == nullptr,
                         "Logging cannot be sent on a subscription stream");
     } else if (method == MCP_METHOD_NOTIFICATIONS_PROGRESS) {
       const auto *token{parameters.try_at(
@@ -195,9 +218,10 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                         "Progress must echo the current request's token");
     }
   }
-  if (subscription_id) {
+  if (carried_subscription != nullptr) {
     internal::require(version == MCPProtocolVersion::V_2026_07_28 &&
-                          from_server && internal::valid_id(*subscription_id),
+                          from_server &&
+                          internal::valid_id(*carried_subscription),
                       "Invalid subscription notification context");
   }
   if (method == MCP_METHOD_NOTIFICATIONS_PROGRESS) {
