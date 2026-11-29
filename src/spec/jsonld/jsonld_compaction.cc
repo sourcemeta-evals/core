@@ -76,12 +76,16 @@ auto nest_target(JSON &result, const TermDefinition *const definition,
       throw JSONLDError("Invalid @nest value", EMPTY_WEAK_POINTER);
     }
   }
+  // The vocabulary mapping can compact an ordinary property onto the nest
+  // name itself, as http://e/@nest under the vocabulary http://e/ compacts
+  // to the literal name @nest, so the slot may already hold that property's
+  // value. jsonld.js hands the name to whichever claimant comes last: a
+  // nest arriving second replaces the standing value with a fresh map
   if (!result.defines(key)) {
     result.assign_assume_new(key, JSON::make_object());
+  } else if (!result.at(key).is_object()) {
+    result.assign(key, JSON::make_object());
   }
-  // The nest target is a context-defined term that expands to @nest, so it can
-  // never collide with an ordinary compacted property and is always an object.
-  assert(result.at(key).is_object());
   return result.at(key);
 }
 

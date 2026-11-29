@@ -2766,6 +2766,55 @@ TEST(an_empty_property_lands_in_the_nest_its_term_names) {
   EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
 }
 
+// The vocabulary mapping compacts http://e/@nest to the literal name @nest,
+// which lands the value 1 in the slot the nest target needs. jsonld.js hands
+// the name to whichever claimant comes last, so the nest arriving second
+// replaces the standing value with a fresh map
+TEST(a_nest_replaces_a_property_standing_on_the_nest_name) {
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "http://e/@nest": [ { "@value": 1 } ],
+      "http://e/p": []
+    }
+  ])");
+  const auto context = sourcemeta::core::parse_json(R"({
+    "@vocab": "http://e/",
+    "p": { "@id": "http://e/p", "@nest": "@nest" }
+  })");
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@nest": { "p": [] },
+    "@context": {
+      "@vocab": "http://e/",
+      "p": { "@id": "http://e/p", "@nest": "@nest" }
+    }
+  })");
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
+}
+
+// With the property IRIs reversed the nest map stands first, and the
+// ordinary property compacting onto the nest name joins it in an array, the
+// way jsonld.js appends to whatever the slot already holds
+TEST(a_property_on_the_nest_name_joins_a_standing_nest_in_an_array) {
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "http://e/@a": [],
+      "http://e/@nest": [ { "@value": 1 } ]
+    }
+  ])");
+  const auto context = sourcemeta::core::parse_json(R"({
+    "@vocab": "http://e/",
+    "p": { "@id": "http://e/@a", "@nest": "@nest" }
+  })");
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@nest": [ { "p": [] }, 1 ],
+    "@context": {
+      "@vocab": "http://e/",
+      "p": { "@id": "http://e/@a", "@nest": "@nest" }
+    }
+  })");
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
+}
+
 TEST(a_scoped_context_taking_the_identifier_alias_blocks_the_reduction) {
   const auto input = sourcemeta::core::parse_json(R"([
     { "http://example.com/t": [
