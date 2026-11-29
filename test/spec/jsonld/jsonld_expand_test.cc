@@ -1312,12 +1312,12 @@ TEST(a_type_map_key_without_a_scoped_context_restores_the_outer_context) {
 
 TEST(a_type_map_key_redefined_by_its_own_scoped_context_keeps_its_mapping) {
   // The key's scoped context governs the entry's values alone: the key
-  // expands under the enclosing context, whose mapping names urn:T, as
+  // expands under the container context, here the enclosing context whose
+  // mapping names urn:T, the way the editor's Ruby implementation reads
   // "Initialize expanded index to the result of IRI expanding index"
-  // (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.4) names no other
-  // context. jsonld.js layers the scoped context over the key first and
-  // reads urn:inner, a reading neither the spec text nor the editor's
-  // Ruby implementation shares
+  // (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.4). jsonld.js layers the
+  // scoped context over the key first and reads urn:inner, a reading
+  // neither the spec text nor the Ruby implementation shares
   const auto input = sourcemeta::core::parse_json(R"({
     "@context": {
       "T": {
@@ -1336,6 +1336,130 @@ TEST(a_type_map_key_redefined_by_its_own_scoped_context_keeps_its_mapping) {
           "urn:scoped-q": [ { "@value": "v" } ],
           "@type": [ "urn:T" ]
         }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(a_type_map_key_parts_from_the_enclosing_type_scoped_context) {
+  // The container context the keys resolve against is the previous context,
+  // so a mapping the enclosing type-scoped context laid over the key falls
+  // away with the rest of the type-scoped definitions: the key reads
+  // urn:outer, the way both jsonld.js and the editor's Ruby implementation
+  // expand it, while the member's own entries part from the type-scoped
+  // mapping the same way
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": {
+      "K": "urn:outer",
+      "name": "urn:outer-name",
+      "p": { "@id": "urn:p", "@container": "@type" },
+      "T": {
+        "@id": "urn:T",
+        "@context": { "K": "urn:inner", "name": "urn:inner-name" }
+      }
+    },
+    "@type": "T",
+    "p": { "K": { "name": "v" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "@type": [ "urn:T" ],
+      "urn:p": [
+        {
+          "urn:outer-name": [ { "@value": "v" } ],
+          "@type": [ "urn:outer" ]
+        }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(a_type_map_string_stays_a_value_when_the_map_context_lost_the_term) {
+  // A string stands for a node reference only while the property keeps an
+  // identifier-coerced definition in the map context: a property the
+  // type-scoped context alone defined is gone once the map cleared it, so
+  // its string takes plain value expansion and the expanded index joins as
+  // the type, the way both jsonld.js and the editor's Ruby implementation
+  // expand it through "map context as active context, key as active
+  // property" (JSON-LD 1.1 API Section 5.1.2 step 13.8.3.6)
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": {
+      "T": {
+        "@id": "urn:T",
+        "@context": { "p": { "@id": "urn:p", "@container": "@type" } }
+      }
+    },
+    "@type": "T",
+    "p": { "urn:Key": "urn:n" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "@type": [ "urn:T" ],
+      "urn:p": [
+        { "@value": "urn:n", "@type": [ "urn:Key" ] }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(a_type_map_string_stays_a_value_under_an_uncoerced_map_term) {
+  // The map context holds the property as a plain term with no coercion, so
+  // its string takes plain value expansion even though the type-scoped
+  // definition that carries the container coerces to the identifier, the
+  // way jsonld.js expands it
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": {
+      "p": "urn:p",
+      "T": {
+        "@id": "urn:T",
+        "@context": { "p": { "@id": "urn:p", "@container": "@type" } }
+      }
+    },
+    "@type": "T",
+    "p": { "urn:Key": "urn:n" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "@type": [ "urn:T" ],
+      "urn:p": [
+        { "@value": "urn:n", "@type": [ "urn:Key" ] }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input), expected);
+}
+
+TEST(a_type_map_string_takes_the_map_terms_datatype_coercion) {
+  // The map context coerces the property to a datatype rather than the
+  // identifier, so its string expands to a typed value and the expanded
+  // index joins ahead of the datatype, the way jsonld.js expands it
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": {
+      "p": { "@id": "urn:p", "@type": "urn:dt" },
+      "T": {
+        "@id": "urn:T",
+        "@context": { "p": { "@id": "urn:p", "@container": "@type" } }
+      }
+    },
+    "@type": "T",
+    "p": { "urn:Key": "urn:n" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "@type": [ "urn:T" ],
+      "urn:p": [
+        { "@value": "urn:n", "@type": [ "urn:Key", "urn:dt" ] }
       ]
     }
   ])");
