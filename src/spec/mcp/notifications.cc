@@ -216,6 +216,12 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                             (token != nullptr) &&
                             *token == *request_context->progress_token,
                         "Progress must echo the current request's token");
+      // A client opts in to the notification types a subscription carries, and
+      // progress is not one of them, so an identifier would name a stream this
+      // notification was never delivered on
+      // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions
+      internal::require(carried_subscription == nullptr,
+                        "Progress cannot be sent on a subscription stream");
     }
   }
   if (carried_subscription != nullptr) {

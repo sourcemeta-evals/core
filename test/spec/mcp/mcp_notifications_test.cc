@@ -951,28 +951,6 @@ TEST(make_notification_rejects_a_metadata_subscription_from_client) {
                      "Invalid subscription notification context");
 }
 
-TEST(make_notification_rejects_an_unreadable_metadata_subscription) {
-  const auto parameters{sourcemeta::core::parse_json(R"JSON({
-    "_meta": {
-      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-      "io.modelcontextprotocol/clientCapabilities": {},
-      "progressToken": "token"
-    }
-  })JSON")};
-  const auto context{
-      sourcemeta::core::mcp_validate_request_parameters(parameters)};
-  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
-                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                         true, "notifications/progress",
-                         sourcemeta::core::parse_json(R"JSON({
-            "progressToken": "token",
-            "progress": 0.5,
-            "_meta": { "io.modelcontextprotocol/subscriptionId": null }
-          })JSON"),
-                         std::nullopt, nullptr, &context.second.value()),
-                     "Invalid subscription notification context");
-}
-
 TEST(make_notification_tools_list_changed_on_an_acknowledged_subscription) {
   sourcemeta::core::MCPSubscriptionFilter acknowledged;
   acknowledged.tools_list_changed = true;
@@ -1339,6 +1317,52 @@ TEST(make_notification_progress_rejects_a_request_that_did_not_opt_in) {
               R"JSON({ "progressToken": 7, "progress": 1 })JSON"),
           std::nullopt, nullptr, &context.second.value()),
       "Progress must echo the current request's token");
+}
+
+// A subscription carries only the notification types a client asked for, and
+// progress is never one of them
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions
+TEST(make_notification_progress_rejects_an_explicit_subscription) {
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "progressToken": "token"
+    }
+  })JSON")};
+  const auto context{
+      sourcemeta::core::mcp_validate_request_parameters(parameters)};
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_notification(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
+          "notifications/progress", sourcemeta::core::parse_json(R"JSON({
+            "progressToken": "token",
+            "progress": 0.5
+          })JSON"),
+          sourcemeta::core::JSON{5}, nullptr, &context.second.value()),
+      "Progress cannot be sent on a subscription stream");
+}
+
+TEST(make_notification_progress_rejects_a_metadata_subscription) {
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "progressToken": "token"
+    }
+  })JSON")};
+  const auto context{
+      sourcemeta::core::mcp_validate_request_parameters(parameters)};
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         true, "notifications/progress",
+                         sourcemeta::core::parse_json(R"JSON({
+            "progressToken": "token",
+            "progress": 0.5,
+            "_meta": { "io.modelcontextprotocol/subscriptionId": 5 }
+          })JSON"),
+                         std::nullopt, nullptr, &context.second.value()),
+                     "Progress cannot be sent on a subscription stream");
 }
 
 TEST(make_notification_progress_2025_11_25) {
