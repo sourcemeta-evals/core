@@ -609,6 +609,7 @@ TEST(dependencies_a_single_remote_is_reported_once) {
         return sourcemeta::core::schema_resolver(identifier);
       }};
 
+  const sourcemeta::core::SchemaDependenciesOptions options;
   std::vector<std::string> edges;
   const auto count{sourcemeta::core::schema_dependencies(
       document, sourcemeta::core::schema_walker, resolver,
@@ -616,7 +617,8 @@ TEST(dependencies_a_single_remote_is_reported_once) {
         edges.push_back(std::string{dependency.origin} + " " +
                         sourcemeta::core::to_string(dependency.pointer) + " " +
                         std::string{dependency.destination});
-      })};
+      },
+      options)};
 
   EXPECT_EQ(count, 3);
   EXPECT_EQ(edges.size(), 1);
