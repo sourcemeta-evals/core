@@ -44,6 +44,25 @@ const std::vector<std::string> KNOWN_DEPENDENCY_KEYS{"origin", "pointer",
                                                      "destination"};
 // NOLINTEND(cert-err58-cpp,bugprone-throwing-static-initialization)
 
+// The interface counts locations in an unsigned integer, so a fixture may name
+// one past the signed maximum, which the parser keeps as an arbitrary
+// precision decimal rather than as an integer
+auto is_count(const sourcemeta::core::JSON &value) -> bool {
+  if (value.is_integer()) {
+    return value.to_integer() >= 0;
+  }
+
+  return value.is_decimal() && value.to_decimal().is_uint64();
+}
+
+auto to_count(const sourcemeta::core::JSON &value) -> std::uint64_t {
+  if (value.is_integer()) {
+    return static_cast<std::uint64_t>(value.to_integer());
+  }
+
+  return value.to_decimal().to_uint64();
+}
+
 using Asked = std::vector<sourcemeta::core::JSON::String>;
 
 // Every document the walk asked the resolver for, answered or not, in order
@@ -106,7 +125,7 @@ auto make_inputs(const sourcemeta::core::JSON &test) -> Inputs {
 
   const auto *raw_limit{test.try_at("maxLocations")};
   if (raw_limit != nullptr) {
-    inputs.max_locations = static_cast<std::uint64_t>(raw_limit->to_integer());
+    inputs.max_locations = to_count(*raw_limit);
   }
 
   for (const auto &identifier : test.at("accounted").as_array()) {
@@ -207,8 +226,7 @@ auto check_shape(const sourcemeta::core::JSON &test) -> void {
     EXPECT_TRUE(test.defines("locations"));
   }
   if (test.defines("locations")) {
-    EXPECT_TRUE(test.at("locations").is_integer());
-    EXPECT_TRUE(test.at("locations").to_integer() >= 0);
+    EXPECT_TRUE(is_count(test.at("locations")));
   }
 
   EXPECT_TRUE(test.defines("fetched"));
@@ -316,8 +334,7 @@ auto check_error(const sourcemeta::core::JSON &schema,
       FAIL();
     } catch (const sourcemeta::core::SchemaFrameLimitError &error) {
       EXPECT_STREQ(error.what(), message.c_str());
-      EXPECT_EQ(error.limit(),
-                static_cast<std::uint64_t>(expected.at("limit").to_integer()));
+      EXPECT_EQ(error.limit(), to_count(expected.at("limit")));
     }
   }
 }
@@ -341,8 +358,7 @@ auto run_dependencies_test(const sourcemeta::core::JSON &test) -> void {
     const auto locations{collect(test.at("schema"), resolver, unlogged, inputs,
                                  reported, accounted)};
     EXPECT_EQ(reported, test.at("dependencies"));
-    EXPECT_EQ(locations,
-              static_cast<std::uint64_t>(test.at("locations").to_integer()));
+    EXPECT_EQ(locations, to_count(test.at("locations")));
   }
 
   // What the walk asked the resolver for is what a caller tracking files has
