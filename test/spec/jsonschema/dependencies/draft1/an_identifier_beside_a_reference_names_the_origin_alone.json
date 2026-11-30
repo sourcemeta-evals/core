@@ -1,6 +1,6 @@
 {
   "schema": {
-    "$schema": "http://json-schema.org/draft-00/hyper-schema#",
+    "$schema": "http://json-schema.org/draft-01/hyper-schema#",
     "id": "http://www.example.com/entry",
     "$ref": "http://www.example.com/leaf"
   },
@@ -9,7 +9,6 @@
   },
   "accounted": [],
   "accountedReported": [
-    "http://www.example.com/entry",
     "http://www.example.com/leaf"
   ],
   "dependencies": [
