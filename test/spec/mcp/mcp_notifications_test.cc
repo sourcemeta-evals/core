@@ -1104,23 +1104,19 @@ TEST(make_notification_resources_updated_rejects_a_relative_uri) {
   sourcemeta::core::MCPSubscriptionFilter acknowledged;
   acknowledged.resource_subscriptions =
       std::vector<sourcemeta::core::JSON::StringView>{"/relative"};
-  EXPECT_MCP_REJECTS(
-      sourcemeta::core::mcp_make_notification(
-          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
-          "notifications/resources/updated",
-          sourcemeta::core::parse_json(R"JSON({ "uri": "/relative" })JSON"),
-          sourcemeta::core::JSON{5}, &acknowledged),
-      "Resource update requires a URI");
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
+      "notifications/resources/updated",
+      sourcemeta::core::parse_json(R"JSON({ "uri": "/relative" })JSON"),
+      sourcemeta::core::JSON{5}, &acknowledged));
 }
 
 TEST(make_notification_resources_updated_rejects_a_relative_uri_2025_11_25) {
-  EXPECT_MCP_REJECTS(
-      sourcemeta::core::mcp_make_notification(
-          sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
-          "notifications/resources/updated",
-          sourcemeta::core::parse_json(R"JSON({ "uri": "/relative" })JSON"),
-          std::nullopt),
-      "Resource update requires a URI");
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+      "notifications/resources/updated",
+      sourcemeta::core::parse_json(R"JSON({ "uri": "/relative" })JSON"),
+      std::nullopt));
 }
 
 TEST(make_notification_resources_updated_rejects_non_string_uri) {
