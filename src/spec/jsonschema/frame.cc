@@ -293,6 +293,29 @@ auto find_nearest_bases(const MapType &bases,
   return {{}, sourcemeta::core::EMPTY_WEAK_POINTER};
 }
 
+// A pointer parsed out of a fragment spells a token of digits alone as an
+// index wherever it lands, while the walk files what it found under the name
+// the document holds. Resolution reads an index against an object by its
+// digits, so the two reach the one place, and spelling each token the way its
+// container does is what lets that place be looked up by the pointer that
+// names it
+auto name_as_the_document_does(const sourcemeta::core::JSON &document,
+                               sourcemeta::core::Pointer &pointer) -> void {
+  const auto *current{&document};
+  for (auto &token : pointer) {
+    assert(current != nullptr);
+    const auto *next{sourcemeta::core::try_get(*current, token)};
+    if (token.is_index() && current->is_object()) {
+      sourcemeta::core::DigitsBuffer buffer;
+      const sourcemeta::core::JSON::String digits{
+          sourcemeta::core::digits_view(token.to_index(), buffer)};
+      token = sourcemeta::core::Pointer::Token{digits};
+    }
+
+    current = next;
+  }
+}
+
 struct DialectAtPointer {
   std::vector<std::string_view> dialects;
   sourcemeta::core::SchemaBaseDialect base_dialect;
@@ -1912,6 +1935,7 @@ SchemaFrame::SchemaFrame(const Mode mode, const sourcemeta::core::JSON &root,
         continue;
       }
 
+      name_as_the_document_does(root, absolute);
       this->reference_pointers_.push_back(std::move(absolute));
       const auto pointer_weak{
           sourcemeta::core::to_weak_pointer(this->reference_pointers_.back())};
