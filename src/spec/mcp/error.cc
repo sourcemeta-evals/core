@@ -167,13 +167,15 @@ auto mcp_make_error_header_mismatch(const MCPProtocolVersion version,
   internal::require(version == MCPProtocolVersion::V_2026_07_28,
                     "This protocol error is defined for MCP 2026-07-28");
   auto data{sourcemeta::core::JSON::make_object()};
-  data.assign_assume_new("header", sourcemeta::core::JSON{header_name},
-                         MCP_HASH_HEADER);
-  // A header travels as bytes, and the ones a field may hold are not always
-  // text, while "JSON-RPC messages MUST be UTF-8 encoded". What cannot be said
-  // in a response is left out of it rather than making the whole response
-  // unreadable
+  // A header travels as bytes, and neither the name nor the value a field may
+  // hold is always text, while "JSON-RPC messages MUST be UTF-8 encoded". What
+  // cannot be said in a response is left out of it rather than making the
+  // whole response unreadable
   // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  if (is_valid_utf8(header_name)) {
+    data.assign_assume_new("header", sourcemeta::core::JSON{header_name},
+                           MCP_HASH_HEADER);
+  }
   if (is_valid_utf8(header_value)) {
     data.assign_assume_new("headerValue", sourcemeta::core::JSON{header_value},
                            MCP_HASH_HEADER_VALUE);
@@ -196,8 +198,10 @@ auto mcp_make_error_header_mismatch(const MCPProtocolVersion version,
   internal::require(version == MCPProtocolVersion::V_2026_07_28,
                     "This protocol error is defined for MCP 2026-07-28");
   auto data{sourcemeta::core::JSON::make_object()};
-  data.assign_assume_new("header", sourcemeta::core::JSON{header_name},
-                         MCP_HASH_HEADER);
+  if (is_valid_utf8(header_name)) {
+    data.assign_assume_new("header", sourcemeta::core::JSON{header_name},
+                           MCP_HASH_HEADER);
+  }
   if (is_valid_utf8(header_value)) {
     data.assign_assume_new("headerValue", sourcemeta::core::JSON{header_value},
                            MCP_HASH_HEADER_VALUE);

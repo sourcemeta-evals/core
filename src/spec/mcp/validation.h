@@ -8,6 +8,7 @@
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/time.h>
+#include <sourcemeta/core/unicode.h>
 #include <sourcemeta/core/uri.h>
 
 #include <algorithm>        // std::all_of
@@ -24,8 +25,13 @@ inline auto require(const bool condition, const StaticString message) -> void {
   }
 }
 
+// An identifier travels inside a message that "JSON-RPC messages MUST be UTF-8
+// encoded", so bytes that are not text name nothing a peer can read back
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 inline auto valid_id(const JSON &identifier) noexcept -> bool {
-  return identifier.is_string() || identifier.is_integral();
+  return (identifier.is_string() &&
+          sourcemeta::core::is_valid_utf8(identifier.to_string())) ||
+         identifier.is_integral();
 }
 
 inline auto valid_implementation(MCPProtocolVersion version, const JSON &value,

@@ -3216,6 +3216,34 @@ TEST(validate_request_headers_rejects_a_name_header_disagreement) {
   })JSON"));
 }
 
+// An identifier is read off the wire as bytes, and the response that turns the
+// request down is itself a message that must be text, so bytes that are not
+// name nothing to echo back
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(validate_request_headers_omits_an_identifier_that_is_not_text) {
+  constexpr std::array<sourcemeta::core::JSON::StringView, 4> SUPPORTED{
+      {"2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"}};
+  auto envelope{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "tools/list",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      }
+    }
+  })JSON")};
+  envelope.assign("id", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", std::nullopt, std::nullopt, envelope, SUPPORTED)
+                .value(),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "error": { "code": -32600, "message": "Invalid Request" }
+  })JSON"));
+}
+
 // A field carries bytes, and the response that reports a disagreement about
 // them is itself a message that must be UTF-8, so a value that is not text is
 // left out of the report rather than carried into it

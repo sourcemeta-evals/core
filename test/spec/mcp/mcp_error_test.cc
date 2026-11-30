@@ -228,6 +228,57 @@ TEST(make_error_transport_omits_absent_identifier_2025_06_18) {
 // From 2025-11-25 onwards the identifier is optional on an error response, so
 // an unreadable one is omitted rather than reported as null
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/index#error-responses
+// An identifier reaches a response as the bytes a caller handed over, and a
+// response is a message that must be text, so bytes that are not leave nothing
+// readable to echo
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(make_error_omits_an_identifier_that_is_not_text_2026_07_28) {
+  const sourcemeta::core::JSON identifier{"a\xFF"};
+  EXPECT_EQ(sourcemeta::core::mcp_make_error(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+                sourcemeta::core::JSONRPC_CODE_INVALID_REQUEST,
+                "Invalid Request"),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "error": { "code": -32600, "message": "Invalid Request" }
+  })JSON"));
+}
+
+TEST(make_error_omits_an_identifier_that_is_not_text_2025_11_25) {
+  const sourcemeta::core::JSON identifier{"a\xFF"};
+  EXPECT_EQ(sourcemeta::core::mcp_make_error(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
+                sourcemeta::core::JSONRPC_CODE_INVALID_REQUEST,
+                "Invalid Request"),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "error": { "code": -32600, "message": "Invalid Request" }
+  })JSON"));
+}
+
+TEST(make_error_rejects_an_identifier_that_is_not_text_2025_06_18) {
+  const sourcemeta::core::JSON identifier{"a\xFF"};
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_error(
+          sourcemeta::core::MCPProtocolVersion::V_2025_06_18, &identifier,
+          sourcemeta::core::JSONRPC_CODE_INVALID_REQUEST, "Invalid Request"),
+      "This MCP revision requires a readable error identifier");
+}
+
+TEST(make_error_transport_nulls_an_identifier_that_is_not_text_2025_03_26) {
+  const sourcemeta::core::JSON identifier{"a\xFF"};
+  EXPECT_EQ(sourcemeta::core::mcp_make_error(
+                sourcemeta::core::MCPProtocolVersion::V_2025_03_26, &identifier,
+                sourcemeta::core::JSONRPC_CODE_INVALID_REQUEST,
+                "Invalid Request", std::nullopt,
+                sourcemeta::core::MCPErrorContext::Transport),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": null,
+    "error": { "code": -32600, "message": "Invalid Request" }
+  })JSON"));
+}
+
 TEST(make_error_omits_unreadable_identifier_2025_11_25) {
   const sourcemeta::core::JSON identifier{true};
   EXPECT_EQ(sourcemeta::core::mcp_make_error(
@@ -1121,6 +1172,22 @@ TEST(make_error_header_mismatch_with_header_and_body_value) {
   })JSON"));
 }
 
+TEST(make_error_header_mismatch_omits_a_header_name_that_is_not_text) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_EQ(sourcemeta::core::mcp_make_error_header_mismatch(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+                "a\xFF", "foo", "bar"),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32020,
+      "message": "Header mismatch",
+      "data": { "headerValue": "foo", "bodyValue": "bar" }
+    }
+  })JSON"));
+}
+
 TEST(make_error_header_mismatch_with_header_and_body_value_rejects_2025_11_25) {
   const sourcemeta::core::JSON identifier{1};
   EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_error_header_mismatch(
@@ -1141,6 +1208,22 @@ TEST(make_error_header_mismatch_with_unexpected_header) {
       "code": -32020,
       "message": "Header mismatch: unexpected header provided",
       "data": { "header": "Mcp-Name", "headerValue": "foo" }
+    }
+  })JSON"));
+}
+
+TEST(make_error_header_mismatch_omits_an_unexpected_name_that_is_not_text) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_EQ(sourcemeta::core::mcp_make_error_header_mismatch(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+                "a\xFF", "foo"),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32020,
+      "message": "Header mismatch: unexpected header provided",
+      "data": { "headerValue": "foo" }
     }
   })JSON"));
 }
