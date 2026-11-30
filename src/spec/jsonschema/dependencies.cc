@@ -400,7 +400,7 @@ auto examine(Walk &walk, const SchemaFrame &frame,
         const auto landing_weak{to_weak_pointer(landing.value())};
         if (std::ranges::any_of(*entry_paths,
                                 [&landing_weak](const auto &path) -> bool {
-                                  return landing_weak.starts_with(path);
+                                  return falls_within(landing_weak, path);
                                 })) {
           throw SchemaReferenceError("Could not resolve schema reference",
                                      reference.destination,

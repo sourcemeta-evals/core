@@ -3,8 +3,10 @@
 
 #include <sourcemeta/core/jsonschema.h>
 
+#include <sourcemeta/core/text.h>
 #include <sourcemeta/core/uri.h>
 
+#include <algorithm>     // std::equal
 #include <array>         // std::array
 #include <deque>         // std::deque
 #include <exception>     // std::exception_ptr, std::current_exception
@@ -132,6 +134,34 @@ inline auto dialect_defines_identifier(const SchemaWalker &walker,
                                        const SchemaBaseDialect base_dialect)
     -> bool {
   return dialect_defines(walker, vocabularies, id_keyword(base_dialect).name);
+}
+
+// A pointer parsed out of a fragment spells a token of digits alone as an
+// index, while a caller that builds a path out of the names it walked spells
+// that same place as a property. Resolution reads an index against an object
+// by its digits, so the two name the one place
+inline auto names_the_same_place(const WeakPointer::Token &left,
+                                 const WeakPointer::Token &right) -> bool {
+  if (left.is_property() == right.is_property()) {
+    return left == right;
+  }
+
+  const auto &property{left.is_property() ? left : right};
+  const auto &index{left.is_property() ? right : left};
+  DigitsBuffer buffer;
+  return property.to_property() == digits_view(index.to_index(), buffer);
+}
+
+// Whether a path the caller selected holds the place a pointer names, which is
+// what the path names and everything under it
+inline auto falls_within(const WeakPointer &pointer, const WeakPointer &path)
+    -> bool {
+  if (pointer.size() < path.size()) {
+    return false;
+  }
+
+  return std::equal(path.cbegin(), path.cend(), pointer.cbegin(),
+                    names_the_same_place);
 }
 
 // Asking whether a URI is already known happens from whatever view the caller
