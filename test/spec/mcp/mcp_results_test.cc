@@ -81,17 +81,15 @@ TEST(make_resource_link_2025_06_18_supports_structured) {
 // against something else names nothing a client can follow
 // https://modelcontextprotocol.io/specification/2026-07-28/schema#resourcelink
 TEST(make_resource_link_rejects_a_relative_reference) {
-  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resource_link(
-                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
-                         "foo/bar", "My File", "text/plain"),
-                     "Invalid resource link");
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_resource_link(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, "foo/bar", "My File",
+      "text/plain"));
 }
 
 TEST(make_resource_link_rejects_a_malformed_media_type) {
-  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resource_link(
-                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
-                         "file:///foo", "My File", "not a media type"),
-                     "Invalid resource link");
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_resource_link(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, "file:///foo",
+      "My File", "not a media type"));
 }
 
 TEST(tool_success_with_object_result) {

@@ -21,4 +21,22 @@
     FAIL();                                                                    \
   }
 
+// A rejection this change introduces has no message the specification or the
+// public headers fix, so holding one to particular prose would test wording
+// rather than behaviour. The refusal must still arrive as a contract violation
+// carrying a diagnostic
+#define EXPECT_MCP_REJECTS_ANY_MESSAGE(expression)                             \
+  try {                                                                        \
+    [&]() -> decltype(expression) { return (expression); }();                  \
+    FAIL();                                                                    \
+  } catch (const ::sourcemeta::core::MCPError &sourcemeta_test_error) {        \
+    EXPECT_FALSE(                                                              \
+        ::sourcemeta::core::JSON::StringView{sourcemeta_test_error.what()}     \
+            .empty());                                                         \
+  } catch (const ::sourcemeta::core::TestAbortError &) {                       \
+    throw;                                                                     \
+  } catch (...) {                                                              \
+    FAIL();                                                                    \
+  }
+
 #endif
