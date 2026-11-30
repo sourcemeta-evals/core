@@ -1397,7 +1397,9 @@ mcp_validate_continuation(MCPProtocolVersion version, const JSON &parameters,
 /// @ingroup mcp
 /// Construct a checked notification. The direction and parameters are explicit.
 /// 2026-07-28 logging/progress require the current validated request context.
-/// Logging must meet the requested severity and cannot use a subscription ID.
+/// Logging must meet the requested severity. Neither logging nor progress may
+/// name a subscription. An identifier that reaches a notification through
+/// caller-supplied metadata is held to the same rules as the argument.
 /// The caller must route it on the response stream of that same request.
 /// For 2026-07-28 server list/resource updates, subscription_id and the already
 /// acknowledged filter are mandatory. A server cancellation must name that

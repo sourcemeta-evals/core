@@ -2730,7 +2730,7 @@ TEST(resources_list_result_rejects_a_nameless_resource_2025_03_26) {
   EXPECT_MCP_REJECTS(
       sourcemeta::core::mcp_make_resources_list_result(
           sourcemeta::core::MCPProtocolVersion::V_2025_03_26,
-          sourcemeta::core::parse_json(R"JSON([ { "uri": "x" } ])JSON"),
+          sourcemeta::core::parse_json(R"JSON([ { "uri": "file:///x" } ])JSON"),
           std::nullopt, {}),
       "Invalid MCP resource descriptor entry");
 }
@@ -2739,7 +2739,7 @@ TEST(resources_list_result_rejects_a_nameless_resource_2025_06_18) {
   EXPECT_MCP_REJECTS(
       sourcemeta::core::mcp_make_resources_list_result(
           sourcemeta::core::MCPProtocolVersion::V_2025_06_18,
-          sourcemeta::core::parse_json(R"JSON([ { "uri": "x" } ])JSON"),
+          sourcemeta::core::parse_json(R"JSON([ { "uri": "file:///x" } ])JSON"),
           std::nullopt, {}),
       "Invalid MCP resource descriptor entry");
 }
@@ -2748,7 +2748,7 @@ TEST(resources_list_result_rejects_a_nameless_resource_2025_11_25) {
   EXPECT_MCP_REJECTS(
       sourcemeta::core::mcp_make_resources_list_result(
           sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
-          sourcemeta::core::parse_json(R"JSON([ { "uri": "x" } ])JSON"),
+          sourcemeta::core::parse_json(R"JSON([ { "uri": "file:///x" } ])JSON"),
           std::nullopt, {}),
       "Invalid MCP resource descriptor entry");
 }
@@ -2757,7 +2757,7 @@ TEST(resources_list_result_rejects_a_nameless_resource_2026_07_28) {
   EXPECT_MCP_REJECTS(
       sourcemeta::core::mcp_make_resources_list_result(
           sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-          sourcemeta::core::parse_json(R"JSON([ { "uri": "x" } ])JSON"),
+          sourcemeta::core::parse_json(R"JSON([ { "uri": "file:///x" } ])JSON"),
           std::nullopt, {}),
       "Invalid MCP resource descriptor entry");
 }
