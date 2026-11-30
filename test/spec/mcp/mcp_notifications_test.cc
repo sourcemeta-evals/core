@@ -952,13 +952,24 @@ TEST(make_notification_rejects_a_metadata_subscription_from_client) {
 }
 
 TEST(make_notification_rejects_an_unreadable_metadata_subscription) {
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "progressToken": "token"
+    }
+  })JSON")};
+  const auto context{
+      sourcemeta::core::mcp_validate_request_parameters(parameters)};
   EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
                          sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                         true, "notifications/tools/list_changed",
+                         true, "notifications/progress",
                          sourcemeta::core::parse_json(R"JSON({
+            "progressToken": "token",
+            "progress": 0.5,
             "_meta": { "io.modelcontextprotocol/subscriptionId": null }
           })JSON"),
-                         std::nullopt),
+                         std::nullopt, nullptr, &context.second.value()),
                      "Invalid subscription notification context");
 }
 
