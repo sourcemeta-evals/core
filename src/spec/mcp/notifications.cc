@@ -278,8 +278,8 @@ auto mcp_make_notification(const MCPProtocolVersion version,
     }
   } else if (method == MCP_METHOD_NOTIFICATIONS_RESOURCES_UPDATED) {
     internal::require(
-        parameters.defines("uri", sourcemeta::core::MCP_HASH_URI) &&
-            parameters.at("uri", sourcemeta::core::MCP_HASH_URI).is_string(),
+        internal::validation::uri_field(parameters, "uri",
+                                        sourcemeta::core::MCP_HASH_URI, true),
         "Resource update requires a URI");
   } else if (method == MCP_METHOD_NOTIFICATIONS_ELICITATION_COMPLETE) {
     internal::require(
