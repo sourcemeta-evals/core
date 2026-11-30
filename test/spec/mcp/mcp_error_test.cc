@@ -439,9 +439,15 @@ TEST(make_error_url_elicitation_rejects_an_elicitation_without_a_mode) {
   EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
       sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
-      "URL elicitation required",
-      sourcemeta::core::parse_json(
-          R"JSON({ "elicitations": [ { "elicitationId": "e1", "message": "m", "url": "https://a.test/b" } ] })JSON")));
+      "URL elicitation required", sourcemeta::core::parse_json(R"JSON({
+        "elicitations": [
+          {
+            "elicitationId": "e1",
+            "message": "m",
+            "url": "https://a.test/b"
+          }
+        ]
+      })JSON")));
 }
 
 TEST(make_error_url_elicitation_rejects_a_non_string_elicitation_mode) {
@@ -449,9 +455,16 @@ TEST(make_error_url_elicitation_rejects_a_non_string_elicitation_mode) {
   EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
       sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
-      "URL elicitation required",
-      sourcemeta::core::parse_json(
-          R"JSON({ "elicitations": [ { "mode": 1, "elicitationId": "e1", "message": "m", "url": "https://a.test/b" } ] })JSON")));
+      "URL elicitation required", sourcemeta::core::parse_json(R"JSON({
+        "elicitations": [
+          {
+            "mode": 1,
+            "elicitationId": "e1",
+            "message": "m",
+            "url": "https://a.test/b"
+          }
+        ]
+      })JSON")));
 }
 
 TEST(make_error_url_elicitation_rejects_another_elicitation_mode) {
@@ -459,9 +472,16 @@ TEST(make_error_url_elicitation_rejects_another_elicitation_mode) {
   EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
       sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
-      "URL elicitation required",
-      sourcemeta::core::parse_json(
-          R"JSON({ "elicitations": [ { "mode": "form", "elicitationId": "e1", "message": "m", "url": "https://a.test/b" } ] })JSON")));
+      "URL elicitation required", sourcemeta::core::parse_json(R"JSON({
+        "elicitations": [
+          {
+            "mode": "form",
+            "elicitationId": "e1",
+            "message": "m",
+            "url": "https://a.test/b"
+          }
+        ]
+      })JSON")));
 }
 
 TEST(make_error_url_elicitation_rejects_an_elicitation_without_an_identifier) {
@@ -469,9 +489,15 @@ TEST(make_error_url_elicitation_rejects_an_elicitation_without_an_identifier) {
   EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
       sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
-      "URL elicitation required",
-      sourcemeta::core::parse_json(
-          R"JSON({ "elicitations": [ { "mode": "url", "message": "m", "url": "https://a.test/b" } ] })JSON")));
+      "URL elicitation required", sourcemeta::core::parse_json(R"JSON({
+        "elicitations": [
+          {
+            "mode": "url",
+            "message": "m",
+            "url": "https://a.test/b"
+          }
+        ]
+      })JSON")));
 }
 
 TEST(make_error_url_elicitation_rejects_an_elicitation_without_a_message) {
@@ -479,9 +505,15 @@ TEST(make_error_url_elicitation_rejects_an_elicitation_without_a_message) {
   EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
       sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
-      "URL elicitation required",
-      sourcemeta::core::parse_json(
-          R"JSON({ "elicitations": [ { "mode": "url", "elicitationId": "e1", "url": "https://a.test/b" } ] })JSON")));
+      "URL elicitation required", sourcemeta::core::parse_json(R"JSON({
+        "elicitations": [
+          {
+            "mode": "url",
+            "elicitationId": "e1",
+            "url": "https://a.test/b"
+          }
+        ]
+      })JSON")));
 }
 
 // The user is sent out of band to this address, so a reference to resolve
@@ -491,9 +523,16 @@ TEST(make_error_url_elicitation_rejects_a_relative_elicitation_url) {
   EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
       sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
-      "URL elicitation required",
-      sourcemeta::core::parse_json(
-          R"JSON({ "elicitations": [ { "mode": "url", "elicitationId": "e1", "message": "m", "url": "auth/start" } ] })JSON")));
+      "URL elicitation required", sourcemeta::core::parse_json(R"JSON({
+        "elicitations": [
+          {
+            "mode": "url",
+            "elicitationId": "e1",
+            "message": "m",
+            "url": "auth/start"
+          }
+        ]
+      })JSON")));
 }
 
 TEST(make_error_url_elicitation_rejects_unreadable_elicitation_metadata) {
@@ -501,11 +540,17 @@ TEST(make_error_url_elicitation_rejects_unreadable_elicitation_metadata) {
   EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
       sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
-      "URL elicitation required",
-      sourcemeta::core::parse_json(R"JSON({ "elicitations": [ {
-            "mode": "url", "elicitationId": "e1", "message": "m",
-            "url": "https://a.test/b", "_meta": 1
-          } ] })JSON")));
+      "URL elicitation required", sourcemeta::core::parse_json(R"JSON({
+        "elicitations": [
+          {
+            "mode": "url",
+            "elicitationId": "e1",
+            "message": "m",
+            "url": "https://a.test/b",
+            "_meta": 1
+          }
+        ]
+      })JSON")));
 }
 
 // No earlier revision defines this error, so what it carries is left to
