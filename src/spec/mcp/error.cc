@@ -5,6 +5,7 @@
 
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonrpc.h>
+#include <sourcemeta/core/unicode.h>
 
 #include <span>    // std::span
 #include <utility> // std::move
@@ -139,10 +140,19 @@ auto mcp_make_error_header_mismatch(const MCPProtocolVersion version,
   auto data{sourcemeta::core::JSON::make_object()};
   data.assign_assume_new("header", sourcemeta::core::JSON{header_name},
                          MCP_HASH_HEADER);
-  data.assign_assume_new("headerValue", sourcemeta::core::JSON{header_value},
-                         MCP_HASH_HEADER_VALUE);
-  data.assign_assume_new("bodyValue", sourcemeta::core::JSON{body_value},
-                         MCP_HASH_BODY_VALUE);
+  // A header travels as bytes, and the ones a field may hold are not always
+  // text, while "JSON-RPC messages MUST be UTF-8 encoded". What cannot be said
+  // in a response is left out of it rather than making the whole response
+  // unreadable
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  if (is_valid_utf8(header_value)) {
+    data.assign_assume_new("headerValue", sourcemeta::core::JSON{header_value},
+                           MCP_HASH_HEADER_VALUE);
+  }
+  if (is_valid_utf8(body_value)) {
+    data.assign_assume_new("bodyValue", sourcemeta::core::JSON{body_value},
+                           MCP_HASH_BODY_VALUE);
+  }
 
   auto envelope{mcp_make_error(version, identifier, MCP_CODE_HEADER_MISMATCH,
                                "Header mismatch", std::move(data))};
@@ -159,8 +169,10 @@ auto mcp_make_error_header_mismatch(const MCPProtocolVersion version,
   auto data{sourcemeta::core::JSON::make_object()};
   data.assign_assume_new("header", sourcemeta::core::JSON{header_name},
                          MCP_HASH_HEADER);
-  data.assign_assume_new("headerValue", sourcemeta::core::JSON{header_value},
-                         MCP_HASH_HEADER_VALUE);
+  if (is_valid_utf8(header_value)) {
+    data.assign_assume_new("headerValue", sourcemeta::core::JSON{header_value},
+                           MCP_HASH_HEADER_VALUE);
+  }
 
   auto envelope{mcp_make_error(version, identifier, MCP_CODE_HEADER_MISMATCH,
                                "Header mismatch: unexpected header provided",
