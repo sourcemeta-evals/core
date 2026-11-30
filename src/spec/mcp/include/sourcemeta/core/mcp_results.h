@@ -325,7 +325,9 @@ mcp_make_text_block(const JSON::StringView text) -> sourcemeta::core::JSON;
 
 /// @ingroup mcp
 /// Build an MCP content block referencing a resource by URI. This block type
-/// was introduced in 2025-06-18, so an earlier revision is rejected. For
+/// was introduced in 2025-06-18, so an earlier revision is rejected. A link
+/// names the resource it points at, so a reference to resolve against
+/// something else is rejected, as is a media type that cannot be parsed. For
 /// example:
 ///
 /// ```cpp
