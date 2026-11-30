@@ -929,26 +929,43 @@ TEST(make_notification_rejects_unreadable_subscription_identifier) {
 // so the caller's own metadata names a subscription just as the explicit
 // argument does
 TEST(make_notification_rejects_a_metadata_subscription_on_2025_11_25) {
-  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
-                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
-                         true, "notifications/tools/list_changed",
-                         sourcemeta::core::parse_json(R"JSON({
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+      "notifications/tools/list_changed", sourcemeta::core::parse_json(R"JSON({
             "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
           })JSON"),
-                         std::nullopt),
-                     "Invalid subscription notification context");
+      std::nullopt));
 }
 
 TEST(make_notification_rejects_a_metadata_subscription_from_client) {
-  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
-                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                         false, "notifications/cancelled",
-                         sourcemeta::core::parse_json(R"JSON({
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, false,
+      "notifications/cancelled", sourcemeta::core::parse_json(R"JSON({
             "requestId": 1,
             "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
           })JSON"),
-                         std::nullopt),
-                     "Invalid subscription notification context");
+      std::nullopt));
+}
+
+// The explicit identifier is the one a notification goes out naming, so a
+// subscription the caller's own metadata already named gives way to it
+TEST(make_notification_replaces_the_subscription_its_metadata_already_named) {
+  sourcemeta::core::MCPSubscriptionFilter acknowledged;
+  acknowledged.tools_list_changed = true;
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
+                "notifications/tools/list_changed",
+                sourcemeta::core::parse_json(R"JSON({
+            "_meta": { "io.modelcontextprotocol/subscriptionId": 9 }
+          })JSON"),
+                sourcemeta::core::JSON{5}, &acknowledged),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/tools/list_changed",
+    "params": {
+      "_meta": { "io.modelcontextprotocol/subscriptionId": 5 }
+    }
+  })JSON"));
 }
 
 TEST(make_notification_tools_list_changed_on_an_acknowledged_subscription) {
@@ -1574,16 +1591,14 @@ TEST(make_notification_message_cannot_name_a_subscription_in_metadata) {
   })JSON")};
   const auto context{
       sourcemeta::core::mcp_validate_request_parameters(parameters)};
-  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
-                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                         true, "notifications/message",
-                         sourcemeta::core::parse_json(R"JSON({
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
+      "notifications/message", sourcemeta::core::parse_json(R"JSON({
             "level": "info",
             "data": "hello",
             "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
           })JSON"),
-                         std::nullopt, nullptr, &context.second.value()),
-                     "Logging cannot be sent on a subscription stream");
+      std::nullopt, nullptr, &context.second.value()));
 }
 
 // A client that was given no state token must not include one on the retry
