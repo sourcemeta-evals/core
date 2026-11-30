@@ -58,6 +58,35 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
                                                    version, *required, true),
                         "Invalid required client capabilities");
     }
+  } else if (version == MCPProtocolVersion::V_2025_11_25 &&
+             code == MCP_CODE_URL_ELICITATION_REQUIRED) {
+    // The revision that defines this error makes its data mandatory and names
+    // the elicitations it carries, each of them the URL form of the request a
+    // client is being asked to run
+    // https://modelcontextprotocol.io/specification/2025-11-25/schema
+    internal::require(data.has_value() && data->is_object(),
+                      "URL elicitation error requires data");
+    const auto *elicitations{
+        data->try_at("elicitations", sourcemeta::core::MCP_HASH_ELICITATIONS)};
+    internal::require((elicitations != nullptr) && elicitations->is_array(),
+                      "URL elicitation error requires elicitations");
+    for (const auto &elicitation : elicitations->as_array()) {
+      const auto *mode{internal::validation::field(
+          elicitation, "mode", sourcemeta::core::MCP_HASH_MODE)};
+      internal::require(
+          (mode != nullptr) && mode->is_string() &&
+              mode->to_string() == "url" &&
+              internal::validation::string_field(
+                  elicitation, "elicitationId",
+                  sourcemeta::core::MCP_HASH_ELICITATION_ID, true) &&
+              internal::validation::string_field(
+                  elicitation, "message", sourcemeta::core::MCP_HASH_MESSAGE,
+                  true) &&
+              internal::validation::uri_field(
+                  elicitation, "url", sourcemeta::core::MCP_HASH_URL, true) &&
+              internal::valid_meta(elicitation),
+          "Invalid URL elicitation");
+    }
   }
   const auto *valid_identifier{
       (identifier != nullptr) && internal::valid_id(*identifier) ? identifier

@@ -181,6 +181,8 @@ inline constexpr auto MCP_HASH_DATA{
     sourcemeta::core::JSON::Object::hash("data"sv)};
 inline constexpr auto MCP_HASH_ELICITATION_ID{
     sourcemeta::core::JSON::Object::hash("elicitationId"sv)};
+inline constexpr auto MCP_HASH_ELICITATIONS{
+    sourcemeta::core::JSON::Object::hash("elicitations"sv)};
 inline constexpr auto MCP_HASH_ERROR{
     sourcemeta::core::JSON::Object::hash("error"sv)};
 inline constexpr auto MCP_HASH_HAS_MORE{
