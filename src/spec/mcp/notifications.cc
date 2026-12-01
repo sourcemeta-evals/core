@@ -191,14 +191,8 @@ auto mcp_make_notification(const MCPProtocolVersion version,
   const auto *carried_subscription{subscription_id
                                        ? &*subscription_id
                                        : subscription_in_metadata(parameters)};
-  if (version == MCPProtocolVersion::V_2026_07_28) {
-    if (const auto *meta{
-            parameters.try_at("_meta", sourcemeta::core::MCP_HASH_META)};
-        meta) {
-      internal::require(internal::valid_metadata_object(*meta, false),
-                        "Invalid notification metadata");
-    }
-  }
+  internal::require(internal::valid_meta(version, parameters),
+                    "Invalid notification metadata");
   if (version == MCPProtocolVersion::V_2026_07_28 && from_server) {
     if (method == MCP_METHOD_NOTIFICATIONS_MESSAGE) {
       internal::require((request_context != nullptr) &&

@@ -475,6 +475,28 @@ TEST(make_error_accepts_url_elicitation_required_on_2025_11_25) {
   })JSON"));
 }
 
+// An elicitation the error carries is the parameters of a request, and this
+// revision states the format of a key name for the metadata those parameters
+// hold
+// https://modelcontextprotocol.io/specification/2025-11-25/basic/index#_meta
+TEST(make_error_url_elicitation_rejects_a_malformed_metadata_key) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
+      sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
+      "URL elicitation required", sourcemeta::core::parse_json(R"JSON({
+        "elicitations": [
+          {
+            "mode": "url",
+            "elicitationId": "e1",
+            "message": "Sign in to continue",
+            "url": "https://example.com/auth",
+            "_meta": { "invalid key": true }
+          }
+        ]
+      })JSON")));
+}
+
 // The revision that defines this error marks no least number of elicitations
 // on it, so a report that names none is still one a server may build
 // https://modelcontextprotocol.io/specification/2025-11-25/schema

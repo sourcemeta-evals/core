@@ -7559,6 +7559,46 @@ TEST(resources_list_result_accepts_a_well_formed_key_on_2025_06_18) {
   })JSON"));
 }
 
+// A result carries metadata of its own beside the entries it lists, and the
+// revision that states the format of a key name asks it of every metadata
+// member it describes
+// https://modelcontextprotocol.io/specification/2025-06-18/basic/index#_meta
+TEST(decorate_result_rejects_a_malformed_key_on_2025_11_25) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_decorate_result(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+      sourcemeta::core::parse_json(
+          R"JSON({ "tools": [], "_meta": { "invalid key": 1 } })JSON")));
+}
+
+TEST(decorate_result_accepts_a_malformed_key_on_2025_03_26) {
+  const auto result{sourcemeta::core::parse_json(
+      R"JSON({ "tools": [], "_meta": { "invalid key": 1 } })JSON")};
+  EXPECT_EQ(sourcemeta::core::mcp_decorate_result(
+                sourcemeta::core::MCPProtocolVersion::V_2025_03_26, result),
+            result);
+}
+
+// The reserved tracing values arrived with the revision that reads them, so
+// what an earlier revision asks of this member is the format of its keys alone
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/index#_meta
+TEST(decorate_result_accepts_a_reserved_tracing_value_on_2025_11_25) {
+  const auto result{sourcemeta::core::parse_json(
+      R"JSON({ "tools": [], "_meta": { "traceparent": false } })JSON")};
+  EXPECT_EQ(sourcemeta::core::mcp_decorate_result(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, result),
+            result);
+}
+
+TEST(write_result_rejects_a_malformed_key_on_2025_11_25) {
+  std::ostringstream stream;
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_write_result(
+      stream, sourcemeta::core::MCPProtocolVersion::V_2025_11_25, "tools/list",
+      sourcemeta::core::JSON{1},
+      sourcemeta::core::parse_json(
+          R"JSON({ "tools": [], "_meta": { "invalid key": 1 } })JSON"),
+      std::nullopt));
+}
+
 TEST(resources_list_result_accepts_empty_entry_metadata) {
   EXPECT_EQ(sourcemeta::core::mcp_make_resources_list_result(
                 sourcemeta::core::MCPProtocolVersion::V_2026_07_28,

@@ -95,7 +95,7 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
                   true) &&
               internal::validation::uri_field(
                   elicitation, "url", sourcemeta::core::MCP_HASH_URL, true) &&
-              internal::valid_meta(elicitation),
+              internal::valid_meta(version, elicitation),
           "Invalid URL elicitation");
     }
   }

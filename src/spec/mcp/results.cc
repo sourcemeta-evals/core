@@ -250,6 +250,11 @@ auto decorate_result(
   internal::require(internal::valid_meta(result),
                     "MCP result _meta must be an object");
   if (!mcp_requires_result_type(version)) {
+    // A result that names no type still carries metadata, and the revision
+    // that states the format of a key name asks it of that member too
+    // https://modelcontextprotocol.io/specification/2025-06-18/basic/index#_meta
+    internal::require(internal::valid_meta(version, result),
+                      "Invalid MCP result metadata");
     return;
   }
   if (const auto *meta{result.try_at("_meta", sourcemeta::core::MCP_HASH_META)};
@@ -1102,12 +1107,12 @@ auto validate_write_result(const MCPProtocolVersion version,
                     "Writer requires a cacheable operation");
   internal::require(result.is_object() && internal::valid_meta(result),
                     "Invalid MCP result object");
+  internal::require(internal::valid_meta(version, result),
+                    "Invalid precomputed metadata");
   if (version == MCPProtocolVersion::V_2026_07_28) {
     if (const auto *meta{
             result.try_at("_meta", sourcemeta::core::MCP_HASH_META)};
         meta) {
-      internal::require(internal::valid_metadata_object(*meta, false),
-                        "Invalid precomputed metadata");
       if (const auto *info{
               meta->try_at("io.modelcontextprotocol/serverInfo",
                            sourcemeta::core::MCP_HASH_META_SERVER_INFO)};

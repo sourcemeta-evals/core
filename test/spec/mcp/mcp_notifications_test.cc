@@ -929,6 +929,33 @@ TEST(make_notification_rejects_empty_metadata_key_on_2026_07_28) {
                      "Invalid notification metadata");
 }
 
+// The parameters a notification goes out with carry metadata of their own,
+// and the revision that states the format of a key name asks it of every
+// metadata member it describes
+// https://modelcontextprotocol.io/specification/2025-06-18/basic/index#_meta
+TEST(make_notification_rejects_a_malformed_metadata_key_on_2025_11_25) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, false,
+      "notifications/roots/list_changed",
+      sourcemeta::core::parse_json(
+          R"JSON({ "_meta": { "invalid key": 1 } })JSON"),
+      std::nullopt));
+}
+
+TEST(make_notification_accepts_a_malformed_metadata_key_on_2025_03_26) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2025_03_26, false,
+                "notifications/roots/list_changed",
+                sourcemeta::core::parse_json(
+                    R"JSON({ "_meta": { "invalid key": 1 } })JSON"),
+                std::nullopt),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/roots/list_changed",
+    "params": { "_meta": { "invalid key": 1 } }
+  })JSON"));
+}
+
 TEST(make_notification_rejects_subscription_identifier_on_2025_11_25) {
   EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
                          sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
