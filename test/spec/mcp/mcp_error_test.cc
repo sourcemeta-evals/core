@@ -475,6 +475,28 @@ TEST(make_error_accepts_url_elicitation_required_on_2025_11_25) {
   })JSON"));
 }
 
+// The revision that defines this error marks no least number of elicitations
+// on it, so a report that names none is still one a server may build
+// https://modelcontextprotocol.io/specification/2025-11-25/schema
+TEST(make_error_url_elicitation_accepts_an_empty_elicitation_list) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_EQ(
+      sourcemeta::core::mcp_make_error(
+          sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
+          sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
+          "URL elicitation required",
+          sourcemeta::core::parse_json(R"JSON({ "elicitations": [] })JSON")),
+      sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32042,
+      "message": "URL elicitation required",
+      "data": { "elicitations": [] }
+    }
+  })JSON"));
+}
+
 TEST(make_error_url_elicitation_requires_data) {
   const sourcemeta::core::JSON identifier{1};
   EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
