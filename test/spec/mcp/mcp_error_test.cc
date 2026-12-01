@@ -1580,6 +1580,18 @@ TEST(a_json_non_finite_value_is_not_an_mcp_error) {
   }
 }
 
+TEST(make_error_unsupported_protocol_version_rejects_missing_requested) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_error(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+          sourcemeta::core::MCP_CODE_UNSUPPORTED_PROTOCOL_VERSION,
+          "Unsupported protocol version",
+          sourcemeta::core::parse_json(
+              R"JSON({ "supported": [ "2026-07-28" ] })JSON")),
+      "Invalid protocol version error data");
+}
+
 TEST(make_error_unsupported_protocol_version_rejects_missing_supported) {
   const sourcemeta::core::JSON identifier{1};
   EXPECT_MCP_REJECTS(
