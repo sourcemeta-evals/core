@@ -251,6 +251,15 @@ auto mcp_make_error_request_meta(
       return mcp_make_error(version, identifier, JSONRPC_CODE_INVALID_PARAMS,
                             "Invalid params: protocolVersion must be a string");
     case MCPRequestMetaStatus::UnsupportedProtocolVersion:
+      // A request whose bytes are not text is not a message this protocol
+      // carries at all, so it named no version to refuse and the reply cannot
+      // claim to be the error that names one
+      // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+      if (!is_valid_utf8(requested)) {
+        return mcp_make_error(version, identifier, JSONRPC_CODE_INVALID_PARAMS,
+                              "Invalid params: malformed metadata field");
+      }
+
       return mcp_make_error_unsupported_protocol_version(version, identifier,
                                                          requested, supported);
     case MCPRequestMetaStatus::MissingClientCapabilities:

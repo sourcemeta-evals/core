@@ -228,6 +228,30 @@ TEST(make_error_transport_omits_absent_identifier_2025_06_18) {
 // From 2025-11-25 onwards the identifier is optional on an error response, so
 // an unreadable one is omitted rather than reported as null
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/index#error-responses
+// Every revision requires an error to name its reason, so a reason whose
+// bytes are not text leaves no response to build
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(make_error_rejects_a_message_that_is_not_text) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+      sourcemeta::core::JSONRPC_CODE_INVALID_REQUEST, "a\xFF"));
+}
+
+// The error that turns a version down names the version it refused, so a
+// version whose bytes are not text leaves this error with nothing to say
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/index#error-codes
+TEST(
+    make_error_unsupported_protocol_version_rejects_a_requested_version_that_is_not_text) {
+  const sourcemeta::core::JSON identifier{1};
+  constexpr std::array<sourcemeta::core::JSON::StringView, 1> SUPPORTED{
+      {"2026-07-28"}};
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+      sourcemeta::core::mcp_make_error_unsupported_protocol_version(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+          "a\xFF", SUPPORTED));
+}
+
 // An identifier reaches a response as the bytes a caller handed over, and a
 // response is a message that must be text, so bytes that are not leave nothing
 // readable to echo
