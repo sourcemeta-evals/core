@@ -14,6 +14,7 @@
 #include <optional>  // std::optional, std::nullopt
 #include <stdexcept> // std::invalid_argument
 #include <string>    // std::string
+#include <utility>   // std::move
 
 TEST(code_resource_not_found) {
   EXPECT_EQ(sourcemeta::core::MCP_CODE_RESOURCE_NOT_FOUND,
@@ -865,6 +866,22 @@ TEST(make_error_unsupported_protocol_version_rejects_non_string_requested) {
           sourcemeta::core::parse_json(
               R"JSON({ "requested": false, "supported": [] })JSON")),
       "Invalid protocol version error data");
+}
+
+// The chokepoint holds the member that names the refused version to the same
+// rule as the builder that fills it in
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(make_error_unsupported_protocol_version_rejects_non_text_requested) {
+  const sourcemeta::core::JSON identifier{1};
+  auto data{sourcemeta::core::parse_json(
+      R"JSON({ "supported": [ "2026-07-28" ] })JSON")};
+  data.assign("requested", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_error(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+          sourcemeta::core::MCP_CODE_UNSUPPORTED_PROTOCOL_VERSION,
+          "Unsupported protocol version", std::move(data)),
+      "The requested protocol version must be text");
 }
 
 TEST(make_error_unsupported_protocol_version_rejects_non_array_supported) {

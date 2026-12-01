@@ -41,6 +41,12 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
       internal::require(requested != nullptr && requested->is_string() &&
                             supported != nullptr && supported->is_array(),
                         "Invalid protocol version error data");
+      // This member is the one that names the version the error refused, so
+      // bytes that are not text leave it with nothing to say rather than a
+      // member to leave out
+      // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+      internal::require(is_valid_utf8(requested->to_string()),
+                        "The requested protocol version must be text");
       for (const auto &revision : supported->as_array()) {
         internal::require(revision.is_string(),
                           "Supported protocol versions must be strings");
