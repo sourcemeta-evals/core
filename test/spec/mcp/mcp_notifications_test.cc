@@ -84,6 +84,40 @@ TEST(parse_subscription_filter_preserves_empty_resource_subscriptions) {
   EXPECT_TRUE(filter->resource_subscriptions->empty());
 }
 
+// This revision holds a subscription entry to being a string and marks no
+// other form on it, so an entry that names no locator is still one a client may
+// ask for
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#subscriptionfilter
+TEST(parse_subscription_filter_keeps_an_entry_that_names_no_locator) {
+  // The parsed filter borrows the resource URIs from the parameters, so the
+  // parameters outlive it here
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    },
+    "notifications": {
+      "resourceSubscriptions": [ "relative/path" ]
+    }
+  })JSON")};
+  const auto filter{sourcemeta::core::mcp_parse_subscription_filter(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, parameters)};
+  EXPECT_TRUE(filter.has_value());
+  EXPECT_EQ(filter->resource_subscriptions->size(), 1);
+  EXPECT_EQ(filter->resource_subscriptions->front(), "relative/path");
+  EXPECT_EQ(sourcemeta::core::mcp_make_subscription_acknowledged_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                sourcemeta::core::JSON{1}, *filter, *filter),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/subscriptions/acknowledged",
+    "params": {
+      "_meta": { "io.modelcontextprotocol/subscriptionId": 1 },
+      "notifications": { "resourceSubscriptions": [ "relative/path" ] }
+    }
+  })JSON"));
+}
+
 // Subscriptions replaced the former resource subscribe request and the HTTP GET
 // endpoint in 2026-07-28
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions
