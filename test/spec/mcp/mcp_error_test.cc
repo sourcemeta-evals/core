@@ -1212,6 +1212,30 @@ TEST(make_error_header_mismatch_omits_a_header_name_that_is_not_text) {
   })JSON"));
 }
 
+// A control byte is text the transport carries, and a response says it in
+// escaped form rather than not at all, unlike a byte that is not text
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(make_error_header_mismatch_keeps_bytes_a_response_can_escape) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_EQ(sourcemeta::core::mcp_make_error_header_mismatch(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+                "Mcp-Name", sourcemeta::core::JSON::StringView{"a\0b", 3},
+                "c\r\nd"),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32020,
+      "message": "Header mismatch",
+      "data": {
+        "header": "Mcp-Name",
+        "headerValue": "a\u0000b",
+        "bodyValue": "c\r\nd"
+      }
+    }
+  })JSON"));
+}
+
 TEST(make_error_header_mismatch_with_header_and_body_value_rejects_2025_11_25) {
   const sourcemeta::core::JSON identifier{1};
   EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_error_header_mismatch(
@@ -1248,6 +1272,22 @@ TEST(make_error_header_mismatch_omits_an_unexpected_name_that_is_not_text) {
       "code": -32020,
       "message": "Header mismatch: unexpected header provided",
       "data": { "headerValue": "foo" }
+    }
+  })JSON"));
+}
+
+TEST(make_error_header_mismatch_keeps_unexpected_bytes_a_response_can_escape) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_EQ(sourcemeta::core::mcp_make_error_header_mismatch(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+                "Mcp-Name", sourcemeta::core::JSON::StringView{"a\0\r\nb", 5}),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32020,
+      "message": "Header mismatch: unexpected header provided",
+      "data": { "header": "Mcp-Name", "headerValue": "a\u0000\r\nb" }
     }
   })JSON"));
 }
