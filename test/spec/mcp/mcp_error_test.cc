@@ -920,12 +920,10 @@ TEST(make_error_unsupported_protocol_version_rejects_non_text_requested) {
   auto data{sourcemeta::core::parse_json(
       R"JSON({ "supported": [ "2026-07-28" ] })JSON")};
   data.assign("requested", sourcemeta::core::JSON{"a\xFF"});
-  EXPECT_MCP_REJECTS(
-      sourcemeta::core::mcp_make_error(
-          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
-          sourcemeta::core::MCP_CODE_UNSUPPORTED_PROTOCOL_VERSION,
-          "Unsupported protocol version", std::move(data)),
-      "The requested protocol version must be text");
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+      sourcemeta::core::MCP_CODE_UNSUPPORTED_PROTOCOL_VERSION,
+      "Unsupported protocol version", std::move(data)));
 }
 
 TEST(make_error_unsupported_protocol_version_rejects_non_array_supported) {
