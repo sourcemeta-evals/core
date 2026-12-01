@@ -55,6 +55,7 @@ inline auto valid_input_response(JSON::StringView method, const JSON &request,
                                  const JSON &value) -> bool;
 inline auto valid_meta(const JSON &value) -> bool;
 inline auto valid_meta(MCPProtocolVersion version, const JSON &value) -> bool;
+inline auto valid_metadata_keys(const JSON &meta) -> bool;
 inline auto valid_metadata_object(const JSON &meta, bool received) -> bool;
 inline auto valid_log_level(JSON::StringView value) noexcept -> bool;
 
@@ -572,20 +573,36 @@ inline auto valid_meta(const MCPProtocolVersion version, const JSON &value)
     -> bool {
   const auto *meta{
       validation::field(value, "_meta", sourcemeta::core::MCP_HASH_META)};
-  return meta == nullptr || (version == MCPProtocolVersion::V_2026_07_28
-                                 ? valid_metadata_object(*meta, false)
-                                 : meta->is_object());
+  if (meta == nullptr) {
+    return true;
+  }
+  if (version == MCPProtocolVersion::V_2026_07_28) {
+    return valid_metadata_object(*meta, false);
+  }
+  // The revision that first described this member states the format of a key
+  // name as a requirement, and the revision after it repeats that
+  // requirement, while the reserved tracing values the metadata object also
+  // holds arrived only with the revision after that. So a key follows its
+  // format from the revision that asks for it, which leaves the one revision
+  // that describes no such member asking nothing of a key
+  // https://modelcontextprotocol.io/specification/2025-06-18/basic/index#_meta
+  return meta->is_object() && (version == MCPProtocolVersion::V_2025_03_26 ||
+                               valid_metadata_keys(*meta));
 }
 
-inline auto valid_metadata_object(const JSON &meta, const bool received)
-    -> bool {
-  if (!meta.is_object()) {
-    return false;
-  }
+inline auto valid_metadata_keys(const JSON &meta) -> bool {
   for (const auto &entry : meta.as_object()) {
     if (!validation::metadata_key(entry.first, false)) {
       return false;
     }
+  }
+  return true;
+}
+
+inline auto valid_metadata_object(const JSON &meta, const bool received)
+    -> bool {
+  if (!meta.is_object() || !valid_metadata_keys(meta)) {
+    return false;
   }
   // MCP states the three reserved tracing values as a requirement on the
   // sender, so a value that does not follow its format makes the metadata

@@ -7474,9 +7474,9 @@ TEST(tools_list_result_accepts_a_metadata_shaped_schema_property) {
   })JSON"));
 }
 
-// Earlier revisions only require the metadata to be an object, so a key that
-// 2026-07-28 rejects still passes there
-// https://modelcontextprotocol.io/specification/2025-11-25/basic/index#_meta
+// This revision describes no such member at all, so it asks nothing of a key,
+// unlike the revision after it, which states the format of a key name
+// https://modelcontextprotocol.io/specification/2025-06-18/basic/index#_meta
 TEST(resources_list_result_accepts_a_malformed_key_on_2025_03_26) {
   EXPECT_EQ(sourcemeta::core::mcp_make_resources_list_result(
                 sourcemeta::core::MCPProtocolVersion::V_2025_03_26,
@@ -7499,14 +7499,52 @@ TEST(resources_list_result_accepts_a_malformed_key_on_2025_03_26) {
   })JSON"));
 }
 
-TEST(resources_list_result_accepts_a_malformed_key_on_2025_06_18) {
+TEST(resources_list_result_rejects_a_malformed_key_on_2025_06_18) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resources_list_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_06_18,
+                         sourcemeta::core::parse_json(R"JSON([
+    {
+      "name": "r",
+      "uri": "file:///r",
+      "_meta": { "invalid key": true }
+    }
+  ])JSON"),
+                         std::nullopt, {}),
+                     "Invalid MCP resource descriptor entry");
+}
+
+TEST(resources_list_result_rejects_a_malformed_key_on_2025_11_25) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resources_list_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         sourcemeta::core::parse_json(R"JSON([
+    {
+      "name": "r",
+      "uri": "file:///r",
+      "_meta": { "invalid key": true }
+    }
+  ])JSON"),
+                         std::nullopt, {}),
+                     "Invalid MCP resource descriptor entry");
+}
+
+TEST(resources_list_result_rejects_non_object_metadata_on_2025_11_25) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resources_list_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         sourcemeta::core::parse_json(R"JSON([
+    { "name": "r", "uri": "file:///r", "_meta": false }
+  ])JSON"),
+                         std::nullopt, {}),
+                     "Invalid MCP resource descriptor entry");
+}
+
+TEST(resources_list_result_accepts_a_well_formed_key_on_2025_06_18) {
   EXPECT_EQ(sourcemeta::core::mcp_make_resources_list_result(
                 sourcemeta::core::MCPProtocolVersion::V_2025_06_18,
                 sourcemeta::core::parse_json(R"JSON([
     {
       "name": "r",
       "uri": "file:///r",
-      "_meta": { "invalid key": true }
+      "_meta": { "org.example/data": true }
     }
   ])JSON"),
                 std::nullopt, {}),
@@ -7515,29 +7553,7 @@ TEST(resources_list_result_accepts_a_malformed_key_on_2025_06_18) {
       {
         "name": "r",
         "uri": "file:///r",
-        "_meta": { "invalid key": true }
-      }
-    ]
-  })JSON"));
-}
-
-TEST(resources_list_result_accepts_a_malformed_key_on_2025_11_25) {
-  EXPECT_EQ(sourcemeta::core::mcp_make_resources_list_result(
-                sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
-                sourcemeta::core::parse_json(R"JSON([
-    {
-      "name": "r",
-      "uri": "file:///r",
-      "_meta": { "invalid key": true }
-    }
-  ])JSON"),
-                std::nullopt, {}),
-            sourcemeta::core::parse_json(R"JSON({
-    "resources": [
-      {
-        "name": "r",
-        "uri": "file:///r",
-        "_meta": { "invalid key": true }
+        "_meta": { "org.example/data": true }
       }
     ]
   })JSON"));
@@ -8066,26 +8082,17 @@ TEST(write_result_rejects_malformed_prompt_argument_metadata) {
   EXPECT_TRUE(stream.str().empty());
 }
 
-// Earlier revisions only require the metadata to be an object
-// https://modelcontextprotocol.io/specification/2025-11-25/basic/index#_meta
-TEST(prompts_list_result_accepts_a_malformed_argument_key_on_2025_11_25) {
-  EXPECT_EQ(sourcemeta::core::mcp_make_prompts_list_result(
-                sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
-                sourcemeta::core::parse_json(R"JSON([
+TEST(prompts_list_result_rejects_a_malformed_argument_key_on_2025_11_25) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_prompts_list_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         sourcemeta::core::parse_json(R"JSON([
     {
       "name": "p",
       "arguments": [ { "name": "a", "_meta": { "invalid key": true } } ]
     }
   ])JSON"),
-                std::nullopt, {}),
-            sourcemeta::core::parse_json(R"JSON({
-    "prompts": [
-      {
-        "name": "p",
-        "arguments": [ { "name": "a", "_meta": { "invalid key": true } } ]
-      }
-    ]
-  })JSON"));
+                         std::nullopt, {}),
+                     "Invalid MCP prompt descriptor entry");
 }
 
 TEST(prompts_list_result_accepts_well_formed_argument_metadata) {
