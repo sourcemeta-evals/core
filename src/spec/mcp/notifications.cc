@@ -10,12 +10,6 @@
 namespace {
 using sourcemeta::core::JSON;
 
-auto optional_string(const JSON &value, const JSON::StringView name,
-                     const JSON::Object::hash_type &hash) -> bool {
-  const auto *field{value.try_at(name, hash)};
-  return (field == nullptr) || field->is_string();
-}
-
 // The acknowledgment reflects only the subset the server agreed to honor, and
 // a notification type the server does not support is omitted rather than
 // acknowledged as false, so an event survives the intersection only when both
@@ -225,6 +219,9 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                       "Invalid subscription notification context");
   }
   if (method == MCP_METHOD_NOTIFICATIONS_PROGRESS) {
+    // Progress describes itself only when there is a description to give
+    internal::validation::drop_unreportable(parameters, "message",
+                                            sourcemeta::core::MCP_HASH_MESSAGE);
     const auto *token{parameters.try_at(
         "progressToken", sourcemeta::core::MCP_HASH_PROGRESS_TOKEN)};
     const auto *progress{
@@ -237,21 +234,25 @@ auto mcp_make_notification(const MCPProtocolVersion version,
     // time would only turn a number too wide for a binary64 into an error from
     // the conversion rather than a verdict on the notification
     // https://modelcontextprotocol.io/specification/2026-07-28/basic/utilities/progress
-    internal::require((token != nullptr) && internal::valid_id(*token) &&
-                          (progress != nullptr) && progress->is_number() &&
-                          ((total == nullptr) || total->is_number()) &&
-                          optional_string(parameters, "message",
-                                          sourcemeta::core::MCP_HASH_MESSAGE),
-                      "Invalid progress notification");
+    internal::require(
+        (token != nullptr) && internal::valid_id(*token) &&
+            (progress != nullptr) && progress->is_number() &&
+            ((total == nullptr) || total->is_number()) &&
+            internal::validation::string_field(
+                parameters, "message", sourcemeta::core::MCP_HASH_MESSAGE),
+        "Invalid progress notification");
   } else if (method == MCP_METHOD_NOTIFICATIONS_MESSAGE) {
+    // A log message names its logger only when it has one to name
+    internal::validation::drop_unreportable(parameters, "logger",
+                                            sourcemeta::core::MCP_HASH_LOGGER);
     const auto *level{
         parameters.try_at("level", sourcemeta::core::MCP_HASH_LEVEL)};
     const auto resolved_level{resolve_level(level)};
     internal::require(
         resolved_level.has_value() &&
             parameters.defines("data", sourcemeta::core::MCP_HASH_DATA) &&
-            optional_string(parameters, "logger",
-                            sourcemeta::core::MCP_HASH_LOGGER),
+            internal::validation::string_field(
+                parameters, "logger", sourcemeta::core::MCP_HASH_LOGGER),
         "Invalid logging notification");
     // No revision lets a client send a logging notification, which the
     // direction test above settles, so what is left to ask is whether this
@@ -264,13 +265,16 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                         "Logging notification is below the request threshold");
     }
   } else if (method == MCP_METHOD_NOTIFICATIONS_CANCELLED) {
+    // A cancellation gives a reason only when there is one to give
+    internal::validation::drop_unreportable(parameters, "reason",
+                                            sourcemeta::core::MCP_HASH_REASON);
     const auto *identifier{
         parameters.try_at("requestId", sourcemeta::core::MCP_HASH_REQUEST_ID)};
-    internal::require((identifier != nullptr) &&
-                          internal::valid_id(*identifier) &&
-                          optional_string(parameters, "reason",
-                                          sourcemeta::core::MCP_HASH_REASON),
-                      "Invalid cancellation notification");
+    internal::require(
+        (identifier != nullptr) && internal::valid_id(*identifier) &&
+            internal::validation::string_field(
+                parameters, "reason", sourcemeta::core::MCP_HASH_REASON),
+        "Invalid cancellation notification");
     if (version == MCPProtocolVersion::V_2026_07_28 && from_server) {
       internal::require(
           subscription_id && *subscription_id == *identifier,
@@ -282,13 +286,10 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                                         sourcemeta::core::MCP_HASH_URI, true),
         "Resource update requires a URI");
   } else if (method == MCP_METHOD_NOTIFICATIONS_ELICITATION_COMPLETE) {
-    internal::require(
-        parameters.defines("elicitationId",
-                           sourcemeta::core::MCP_HASH_ELICITATION_ID) &&
-            parameters
-                .at("elicitationId", sourcemeta::core::MCP_HASH_ELICITATION_ID)
-                .is_string(),
-        "Elicitation completion requires an ID");
+    internal::require(internal::validation::string_field(
+                          parameters, "elicitationId",
+                          sourcemeta::core::MCP_HASH_ELICITATION_ID, true),
+                      "Elicitation completion requires an ID");
   } else {
     // Task status and acknowledgment have specialized payloads and must use
     // their owning extension or the acknowledgment builder.

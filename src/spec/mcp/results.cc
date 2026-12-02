@@ -848,6 +848,11 @@ auto mcp_make_input_required_response(
   }
 
   if (request_state.has_value()) {
+    // The client echoes this back exactly to continue the exchange, and sends
+    // none at all when the result carried none, so bytes no message can hold
+    // leave nothing to continue from rather than a member to leave out
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr
+    internal::require(is_valid_utf8(*request_state), "Invalid request state");
     result.assign_assume_new("requestState",
                              sourcemeta::core::JSON{request_state.value()},
                              MCP_HASH_REQUEST_STATE);
@@ -1085,6 +1090,12 @@ auto mcp_make_completion_result(const MCPProtocolVersion version, JSON values,
                     "At most 100 completion values are permitted");
   for (const auto &value : values.as_array()) {
     internal::require(value.is_string(), "Completion values must be strings");
+    // A value is one of the choices the result offers, so bytes no message can
+    // hold would have it offer a choice the caller never gave rather than
+    // leave an entry out
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+    internal::require(is_valid_utf8(value.to_string()),
+                      "Completion values must be text");
   }
   internal::require(
       !total || (*total >= 0 && std::cmp_greater_equal(*total, values.size())),
@@ -1204,11 +1215,10 @@ auto validate_write_result(const MCPProtocolVersion version,
     internal::require(method == MCP_METHOD_SERVER_DISCOVER,
                       "Missing precomputed result entries");
   }
-  if (const auto *cursor{
-          result.try_at("nextCursor", sourcemeta::core::MCP_HASH_NEXT_CURSOR)};
-      cursor) {
-    internal::require(cursor->is_string(), "Invalid result cursor");
-  }
+  internal::require(
+      internal::validation::string_field(
+          result, "nextCursor", sourcemeta::core::MCP_HASH_NEXT_CURSOR),
+      "Invalid result cursor");
 }
 
 auto write_result_impl(std::ostream &stream, const MCPProtocolVersion version,
@@ -1220,6 +1230,13 @@ auto write_result_impl(std::ostream &stream, const MCPProtocolVersion version,
   // NOLINTNEXTLINE(performance-unnecessary-copy-initialization)
   const auto envelope_identifier{identifier};
   const JSON::String operation{method};
+  // Guidance is there to be read, so a precomputed one whose bytes no message
+  // can hold leaves this copy without the member, which is what the builder
+  // for the same result does with the same bytes
+  if (method == MCP_METHOD_SERVER_DISCOVER) {
+    internal::validation::drop_unreportable(
+        result, "instructions", sourcemeta::core::MCP_HASH_INSTRUCTIONS);
+  }
   decorate_result(version, result, server_info);
   if (cache_policy) {
     decorate_cacheable_result(version, result, *cache_policy, operation);

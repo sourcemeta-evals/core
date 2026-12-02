@@ -3195,6 +3195,18 @@ TEST(completion_result_accepts_exactly_one_hundred_values) {
             expected);
 }
 
+// A completion value is one of the choices the result offers, so bytes no
+// message can hold would have it offer a choice the caller never gave rather
+// than leave an entry out
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#completeresult
+TEST(completion_result_rejects_a_value_that_is_not_text) {
+  auto values{sourcemeta::core::JSON::make_array()};
+  values.push_back(sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_completion_result(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, std::move(values),
+      std::nullopt, std::nullopt));
+}
+
 // A total may exceed the values actually sent, so it may never fall below them
 // https://modelcontextprotocol.io/specification/2026-07-28/schema#completeresult
 TEST(completion_result_rejects_a_total_below_the_value_count) {
@@ -4982,6 +4994,27 @@ TEST(make_input_required_result_from_request_state) {
       "requestState": "state"
     }
   })JSON"));
+}
+
+// The client echoes the state back exactly to continue the exchange and sends
+// none when the result carried none, so bytes no message can hold leave
+// nothing to continue from rather than a member to leave out
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr#client-requirements-basic-workflow
+TEST(make_input_required_result_rejects_a_state_that_is_not_text) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+      sourcemeta::core::mcp_make_input_required_response(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "resources/read",
+          sourcemeta::core::JSON{0}, std::nullopt, "a\xFF", {}));
+}
+
+TEST(make_input_required_result_accepts_a_state_beyond_ascii) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_input_required_response(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "resources/read", sourcemeta::core::JSON{0}, std::nullopt,
+                "caf\u00e9", {})
+                .at("result")
+                .at("requestState"),
+            sourcemeta::core::JSON{"caf\u00e9"});
 }
 
 // The continuation echoes the state token exactly and answers the requests
@@ -12915,6 +12948,41 @@ TEST(write_result_rejects_non_string_discovery_instructions) {
           sourcemeta::core::MCPCachePolicy{
               .ttl_ms = 1, .scope = sourcemeta::core::MCPCacheScope::Public}),
       "Invalid discovery instructions");
+}
+
+// A cursor is what says the listing continues, so a precomputed one whose
+// bytes no message can hold would have the writer report an end that never
+// came rather than leave a member out
+// https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/pagination
+TEST(write_result_rejects_a_precomputed_cursor_that_is_not_text) {
+  std::ostringstream stream;
+  auto result{sourcemeta::core::parse_json(R"JSON({ "tools": [] })JSON")};
+  result.assign("nextCursor", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_write_result(
+      stream, sourcemeta::core::MCPProtocolVersion::V_2025_11_25, "tools/list",
+      sourcemeta::core::JSON{1}, std::move(result), std::nullopt));
+}
+
+// Guidance is there to be read, so a precomputed one whose bytes no message
+// can hold leaves the copy the writer emits without the member, as the
+// builder for the same result does with the same bytes, and the result the
+// caller still holds untouched
+TEST(write_result_omits_precomputed_instructions_that_are_not_text) {
+  std::ostringstream stream;
+  auto result{sourcemeta::core::parse_json(R"JSON({
+    "supportedVersions": [ "2026-07-28" ],
+    "capabilities": {}
+  })JSON")};
+  result.assign("instructions", sourcemeta::core::JSON{"a\xFF"});
+  sourcemeta::core::mcp_write_result(
+      stream, sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+      "server/discover", sourcemeta::core::JSON{1}, result,
+      sourcemeta::core::MCPCachePolicy{
+          .ttl_ms = 0, .scope = sourcemeta::core::MCPCacheScope::Private});
+  EXPECT_FALSE(sourcemeta::core::parse_json(stream.str())
+                   .at("result")
+                   .defines("instructions"));
+  EXPECT_TRUE(result.defines("instructions"));
 }
 
 TEST(write_result_rejects_a_non_string_discovery_version) {

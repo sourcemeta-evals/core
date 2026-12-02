@@ -793,6 +793,23 @@ TEST(make_notification_cancellation_rejects_unreadable_request_id) {
       "Invalid cancellation notification");
 }
 
+// A cancellation gives a reason only when there is one to give, so bytes no
+// message can hold leave the notification without the member while the
+// request it cancels is named as it was
+TEST(make_notification_cancellation_omits_a_reason_that_is_not_text) {
+  auto parameters{
+      sourcemeta::core::parse_json(R"JSON({ "requestId": 0 })JSON")};
+  parameters.assign("reason", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, false,
+                "notifications/cancelled", std::move(parameters), std::nullopt),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/cancelled",
+    "params": { "requestId": 0 }
+  })JSON"));
+}
+
 TEST(make_notification_cancellation_rejects_non_string_reason) {
   EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
                          sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
@@ -1260,6 +1277,19 @@ TEST(make_notification_elicitation_complete_requires_an_identifier) {
                      "Elicitation completion requires an ID");
 }
 
+// The notification names the elicitation that finished in a member the
+// server must include, so bytes no message can hold leave it nothing to
+// report rather than a member to leave out
+// https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation
+TEST(make_notification_elicitation_complete_rejects_an_id_that_is_not_text) {
+  auto parameters{sourcemeta::core::JSON::make_object()};
+  parameters.assign("elicitationId", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+      "notifications/elicitation/complete", std::move(parameters),
+      std::nullopt));
+}
+
 TEST(make_notification_elicitation_complete_rejects_2025_06_18) {
   EXPECT_MCP_REJECTS(
       sourcemeta::core::mcp_make_notification(
@@ -1510,6 +1540,23 @@ TEST(make_notification_progress_rejects_a_non_numeric_total) {
                      "Invalid progress notification");
 }
 
+// Progress reports a description only when there is one to report, so bytes
+// no message can hold leave the notification without the member while what it
+// is there to say goes out unchanged
+TEST(make_notification_progress_omits_a_message_that_is_not_text) {
+  auto parameters{sourcemeta::core::parse_json(
+      R"JSON({ "progressToken": 0, "progress": 1 })JSON")};
+  parameters.assign("message", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+                "notifications/progress", std::move(parameters), std::nullopt),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/progress",
+    "params": { "progressToken": 0, "progress": 1 }
+  })JSON"));
+}
+
 TEST(make_notification_progress_rejects_a_non_string_message) {
   EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
                          sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
@@ -1578,6 +1625,23 @@ TEST(make_notification_message_rejects_missing_data) {
           sourcemeta::core::parse_json(R"JSON({ "level": "info" })JSON"),
           std::nullopt),
       "Invalid logging notification");
+}
+
+// A log message names its logger only when it has one to name, so bytes no
+// message can hold leave the notification without the member while the data
+// it carries goes out unchanged
+TEST(make_notification_message_omits_a_logger_that_is_not_text) {
+  auto parameters{sourcemeta::core::parse_json(
+      R"JSON({ "level": "info", "data": null })JSON")};
+  parameters.assign("logger", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+                "notifications/message", std::move(parameters), std::nullopt),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/message",
+    "params": { "level": "info", "data": null }
+  })JSON"));
 }
 
 TEST(make_notification_message_rejects_a_non_string_logger) {

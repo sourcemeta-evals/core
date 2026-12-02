@@ -90,6 +90,20 @@ inline auto reportable(const JSON::StringView value) -> bool {
   return !value.empty() && sourcemeta::core::is_valid_utf8(value);
 }
 
+// A member already standing in an object is dropped from it on the same
+// grounds, which leaves the message carrying everything else it names, while a
+// member of the wrong type is left where it is for its own check to turn down.
+// What an object holds shifts as a member leaves it, so a caller reaches for
+// this before it takes a pointer into that object
+inline auto drop_unreportable(JSON &value, const JSON::StringView name,
+                              const JSON::Object::hash_type &hash) -> void {
+  const auto *item{field(value, name, hash)};
+  if ((item != nullptr) && item->is_string() &&
+      !sourcemeta::core::is_valid_utf8(item->to_string())) {
+    value.erase(name, hash);
+  }
+}
+
 inline auto
 optional_fields(const JSON &value,
                 const std::initializer_list<
