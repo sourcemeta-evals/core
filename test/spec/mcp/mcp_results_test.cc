@@ -244,6 +244,34 @@ TEST(tool_error_with_null_id) {
                      "MCP identifiers must be strings or integers");
 }
 
+// A tool error reports what went wrong in the block of text its result cannot
+// go without, so bytes no message can hold leave nothing to report
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(tool_error_rejects_a_message_that_is_not_text) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE((void)sourcemeta::core::mcp_make_tool_error(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+      sourcemeta::core::JSON{7}, "a\xFF"));
+}
+
+// Text a message can hold travels as it arrived however far beyond ASCII it
+// reaches, and a control the writer can escape is one the response still
+// carries
+TEST(tool_error_accepts_text_beyond_ascii) {
+  const auto identifier{sourcemeta::core::JSON{7}};
+  const auto envelope{sourcemeta::core::mcp_make_tool_error(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, identifier,
+      "café\u0001")};
+  const auto expected{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 7,
+    "result": {
+      "content": [ { "type": "text", "text": "café\u0001" } ],
+      "isError": true
+    }
+  })JSON")};
+  EXPECT_EQ(envelope, expected);
+}
+
 TEST(error_resource_not_found_with_integer_id) {
   const auto identifier{sourcemeta::core::JSON{3}};
   const auto envelope{sourcemeta::core::mcp_make_error_resource_not_found(
@@ -6635,6 +6663,36 @@ TEST(write_result_resources_read_2025_11_25) {
   EXPECT_EQ(stream.str(),
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"contents\":[{\"uri\":"
             "\"file:///a\",\"text\":\"hello\"}]}}");
+}
+
+// A read carries the resource in the one payload member the revision requires
+// of it, so bytes no message can hold leave the writer nothing to send
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(write_result_resources_read_rejects_text_that_is_not_text) {
+  std::ostringstream stream;
+  auto result{sourcemeta::core::parse_json(
+      R"JSON({ "contents": [ { "uri": "file:///a" } ] })JSON")};
+  result.at("contents").at(0).assign("text", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_write_result(
+      stream, sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+      "resources/read", sourcemeta::core::JSON{1}, result, std::nullopt));
+}
+
+// Text a message can hold reaches the stream as it arrived however far beyond
+// ASCII it reaches, with a control escaped rather than refused
+TEST(write_result_resources_read_accepts_text_beyond_ascii) {
+  std::ostringstream stream;
+  sourcemeta::core::mcp_write_result(
+      stream, sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+      "resources/read", sourcemeta::core::JSON{1},
+      sourcemeta::core::parse_json(
+          R"JSON({
+            "contents": [ { "uri": "file:///a", "text": "café\u0001" } ]
+          })JSON"),
+      std::nullopt);
+  EXPECT_EQ(stream.str(),
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"contents\":[{\"uri\":"
+            "\"file:///a\",\"text\":\"café\\u0001\"}]}}");
 }
 
 TEST(write_result_server_discover_2026_07_28) {

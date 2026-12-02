@@ -70,22 +70,16 @@ inline auto field(const JSON &value, const JSON::StringView name,
   return value.is_object() ? value.try_at(name, hash) : nullptr;
 }
 
+// A message carries what it names and a JSON-RPC message must be UTF-8, so a
+// member named in one has to be text rather than bytes no message can hold
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 inline auto string_field(const JSON &value, const JSON::StringView name,
                          const JSON::Object::hash_type &hash,
                          const bool required = false) -> bool {
   const auto *item{field(value, name, hash)};
-  return item == nullptr ? !required : item->is_string();
-}
-
-// A response carries what it reports and a JSON-RPC message must be UTF-8, so a
-// member an error names and the revision requires of it has to be text rather
-// than bytes no reply can hold
-// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
-inline auto text_field(const JSON &value, const JSON::StringView name,
-                       const JSON::Object::hash_type &hash) -> bool {
-  const auto *item{field(value, name, hash)};
-  return (item != nullptr) && item->is_string() &&
-         sourcemeta::core::is_valid_utf8(item->to_string());
+  return item == nullptr ? !required
+                         : (item->is_string() &&
+                            sourcemeta::core::is_valid_utf8(item->to_string()));
 }
 
 inline auto
@@ -941,12 +935,10 @@ inline auto valid_resource(const MCPProtocolVersion version, const JSON &value,
     return false;
   }
   if (contents) {
-    const auto *text{
-        validation::field(value, "text", sourcemeta::core::MCP_HASH_TEXT)};
-    const auto *blob{
-        validation::field(value, "blob", sourcemeta::core::MCP_HASH_BLOB)};
-    return ((text != nullptr) && text->is_string()) ||
-           ((blob != nullptr) && blob->is_string());
+    return validation::string_field(value, "text",
+                                    sourcemeta::core::MCP_HASH_TEXT, true) ||
+           validation::string_field(value, "blob",
+                                    sourcemeta::core::MCP_HASH_BLOB, true);
   }
   const auto *size{
       validation::field(value, "size", sourcemeta::core::MCP_HASH_SIZE)};

@@ -171,6 +171,10 @@ auto mcp_make_resource_blob_content(const JSON::StringView uri,
 
 auto mcp_make_text_block(const JSON::StringView text)
     -> sourcemeta::core::JSON {
+  // A block of text is the text it carries, which every revision requires of
+  // it, so bytes no message can hold leave the block nothing to say
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  internal::require(is_valid_utf8(text), "Text content must be text");
   auto block{sourcemeta::core::JSON::make_object()};
   block.assign_assume_new("type", sourcemeta::core::JSON{"text"},
                           MCP_HASH_TYPE);
