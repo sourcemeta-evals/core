@@ -82,6 +82,14 @@ inline auto string_field(const JSON &value, const JSON::StringView name,
                             sourcemeta::core::is_valid_utf8(item->to_string()));
 }
 
+// A member a message reports only when there is something to report is left
+// out when its bytes are not text, since a message cannot carry them and an
+// absence there says nothing a reader is misled by
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+inline auto reportable(const JSON::StringView value) -> bool {
+  return !value.empty() && sourcemeta::core::is_valid_utf8(value);
+}
+
 inline auto
 optional_fields(const JSON &value,
                 const std::initializer_list<

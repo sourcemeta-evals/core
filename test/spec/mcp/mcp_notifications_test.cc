@@ -342,6 +342,21 @@ TEST(make_subscription_acknowledged_notification_with_string_identifier) {
   })JSON"));
 }
 
+// The acknowledgement is the list of what the subscription carries, so a
+// resource dropped from it would report a subscription the client never got,
+// which leaves the notification nothing to send
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(
+    make_subscription_acknowledged_notification_rejects_an_unreadable_resource) {
+  sourcemeta::core::MCPSubscriptionFilter filter;
+  filter.resource_subscriptions =
+      std::vector<sourcemeta::core::JSON::StringView>{"file:///a\xFF"};
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+      sourcemeta::core::mcp_make_subscription_acknowledged_notification(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "sub-42", filter,
+          filter));
+}
+
 TEST(make_subscription_acknowledged_notification_with_integer_identifier) {
   sourcemeta::core::MCPSubscriptionFilter filter;
   filter.prompts_list_changed = true;

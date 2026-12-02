@@ -805,6 +805,33 @@ TEST(make_initialize_result_includes_instructions_when_provided) {
             "Be careful.");
 }
 
+// Instructions are carried only when there are any, so bytes no message can
+// hold leave them out rather than leaving the handshake unreadable
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(make_initialize_result_omits_instructions_that_are_not_text) {
+  constexpr std::array<sourcemeta::core::JSON::StringView, 4> SUPPORTED{
+      {"2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"}};
+  const auto request{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {},
+      "clientInfo": { "name": "client", "version": "1" }
+    }
+  })JSON")};
+  const sourcemeta::core::MCPServerCapabilities capabilities;
+  const sourcemeta::core::MCPImplementation server{.name = "srv",
+                                                   .version = "1.0.0",
+                                                   .title = {},
+                                                   .description = {},
+                                                   .website_url = {}};
+  const auto envelope{sourcemeta::core::mcp_make_initialize_response(
+      request, capabilities, server, SUPPORTED, "a\xFF")};
+  EXPECT_FALSE(envelope.at("result").defines("instructions"));
+}
+
 // A description and a website URL arrived in 2025-11-25, so an earlier
 // handshake carries only the title
 // https://modelcontextprotocol.io/specification/2026-07-28/schema#implementation
@@ -1752,6 +1779,39 @@ TEST(prompts_list_result_preserves_an_empty_cursor_2025_11_25) {
           {.ttl_ms = 10000, .scope = sourcemeta::core::MCPCacheScope::Public}),
       sourcemeta::core::parse_json(
           R"JSON({ "prompts": [], "nextCursor": "" })JSON"));
+}
+
+// A cursor is what says the listing continues, so dropping one would report an
+// end that never came, which leaves the result nothing to send
+// https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/pagination
+TEST(tools_list_result_rejects_a_cursor_that_is_not_text) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_tools_list_result(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+      sourcemeta::core::JSON::make_array(), "a\xFF",
+      {.ttl_ms = 10000, .scope = sourcemeta::core::MCPCacheScope::Public}));
+}
+
+TEST(resources_list_result_rejects_a_cursor_that_is_not_text) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+      sourcemeta::core::mcp_make_resources_list_result(
+          sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+          sourcemeta::core::JSON::make_array(), "a\xFF",
+          {.ttl_ms = 10000, .scope = sourcemeta::core::MCPCacheScope::Public}));
+}
+
+TEST(resource_templates_list_result_rejects_a_cursor_that_is_not_text) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+      sourcemeta::core::mcp_make_resource_templates_list_result(
+          sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+          sourcemeta::core::JSON::make_array(), "a\xFF",
+          {.ttl_ms = 10000, .scope = sourcemeta::core::MCPCacheScope::Public}));
+}
+
+TEST(prompts_list_result_rejects_a_cursor_that_is_not_text) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_prompts_list_result(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+      sourcemeta::core::JSON::make_array(), "a\xFF",
+      {.ttl_ms = 10000, .scope = sourcemeta::core::MCPCacheScope::Public}));
 }
 
 // Schema keywords are carried through verbatim, so a tool may use the whole of
@@ -4632,6 +4692,28 @@ TEST(make_prompts_get_result_2026_07_28) {
   })JSON"));
 }
 
+// A prompt description is carried only when there is one, so bytes no message
+// can hold leave it out rather than leaving the result unreadable
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(make_prompts_get_result_omits_a_description_that_is_not_text) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_prompts_get_result(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, "a\xFF",
+                sourcemeta::core::parse_json(R"JSON([
+    {
+      "role": "user",
+      "content": { "type": "text", "text": "hello" }
+    }
+  ])JSON")),
+            sourcemeta::core::parse_json(R"JSON({
+    "messages": [
+      {
+        "role": "user",
+        "content": { "type": "text", "text": "hello" }
+      }
+    ]
+  })JSON"));
+}
+
 TEST(make_completion_result_2025_03_26) {
   EXPECT_EQ(sourcemeta::core::mcp_make_completion_result(
                 sourcemeta::core::MCPProtocolVersion::V_2025_03_26,
@@ -4872,6 +4954,19 @@ TEST(make_server_discover_result) {
       "cacheScope": "private"
     }
   })JSON"));
+}
+
+TEST(make_server_discover_result_omits_instructions_that_are_not_text) {
+  constexpr std::array<sourcemeta::core::JSON::StringView, 4> SUPPORTED{
+      {"2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"}};
+  const sourcemeta::core::MCPImplementation server{.name = "server",
+                                                   .version = "1"};
+  EXPECT_FALSE(sourcemeta::core::mcp_make_server_discover_response(
+                   sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                   sourcemeta::core::JSON{0}, {}, server, SUPPORTED, "a\xFF",
+                   {})
+                   .at("result")
+                   .defines("instructions"));
 }
 
 TEST(make_input_required_result_from_request_state) {
@@ -6011,6 +6106,23 @@ TEST(serialize_resource_annotations_2025_06_18) {
     "audience": [ "user", "assistant" ],
     "priority": 0.5,
     "lastModified": "2026-07-28T00:00:00Z"
+  })JSON"));
+}
+
+// A modification time is carried only when there is one, so bytes no message
+// can hold leave it out rather than leaving the annotations unreadable
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(serialize_resource_annotations_omits_a_time_that_is_not_text) {
+  constexpr std::array<sourcemeta::core::JSON::StringView, 2> ROLES{
+      {"user", "assistant"}};
+  const sourcemeta::core::MCPResourceAnnotations annotations{
+      .audience = ROLES, .priority = 0.5, .last_modified = "a\xFF"};
+  EXPECT_EQ(
+      sourcemeta::core::mcp_serialize_resource_annotations(
+          sourcemeta::core::MCPProtocolVersion::V_2025_06_18, annotations),
+      sourcemeta::core::parse_json(R"JSON({
+    "audience": [ "user", "assistant" ],
+    "priority": 0.5
   })JSON"));
 }
 
@@ -7166,6 +7278,15 @@ TEST(resource_text_content_rejects_a_malformed_media_type) {
                      "Invalid resource contents");
 }
 
+// The payload is what the entry is for, so bytes no message can hold leave it
+// with nothing to carry
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(resource_text_content_rejects_text_that_is_not_text) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+      sourcemeta::core::mcp_make_resource_text_content("file:///r",
+                                                       "text/plain", "a\xFF"));
+}
+
 TEST(resource_text_content_accepts_an_absent_media_type) {
   EXPECT_EQ(sourcemeta::core::mcp_make_resource_text_content("file:///r", "",
                                                              "hello"),
@@ -7185,6 +7306,12 @@ TEST(resource_blob_content_rejects_a_malformed_media_type) {
   EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resource_blob_content(
                          "file:///r", "not a media type", "AAAA"),
                      "Invalid resource contents");
+}
+
+TEST(resource_blob_content_rejects_a_blob_that_is_not_text) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+      sourcemeta::core::mcp_make_resource_blob_content("file:///r", "image/png",
+                                                       "a\xFF"));
 }
 
 TEST(resource_blob_content_accepts_a_well_formed_pair) {

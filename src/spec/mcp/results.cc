@@ -87,7 +87,7 @@ auto mcp_serialize_resource_annotations(
   }
   if (mcp_protocol_version_at_least(version,
                                     MCPProtocolVersion::V_2025_06_18) &&
-      !annotations.last_modified.empty()) {
+      internal::validation::reportable(annotations.last_modified)) {
     result.assign_assume_new("lastModified", JSON{annotations.last_modified},
                              MCP_HASH_LAST_MODIFIED);
   }
@@ -97,14 +97,34 @@ auto mcp_serialize_resource_annotations(
 namespace {
 // A resource built through one of these carries the same two fields a
 // descriptor passing through a list builder is held to, so building one
-// directly is held to them as well rather than slipping past
+// directly is held to them as well rather than slipping past. The payload is
+// the whole point of the entry and a JSON-RPC message must be UTF-8, so bytes
+// no message can hold leave the entry with nothing to carry
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 auto require_resource_contents(const JSON::StringView uri,
-                               const JSON::StringView mime_type) -> void {
+                               const JSON::StringView mime_type,
+                               const JSON::StringView payload) -> void {
   internal::require(
       sourcemeta::core::URI::is_uri(uri) &&
           (mime_type.empty() ||
-           sourcemeta::core::http_parse_media_type(mime_type).has_value()),
+           sourcemeta::core::http_parse_media_type(mime_type).has_value()) &&
+          sourcemeta::core::is_valid_utf8(payload),
       "Invalid resource contents");
+}
+
+// A cursor is what says the listing continues, so dropping one would report an
+// end that never came and leave the result saying something untrue
+// https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/pagination
+auto assign_cursor(sourcemeta::core::JSON &result,
+                   const std::optional<JSON::StringView> next_cursor) -> void {
+  if (!next_cursor.has_value()) {
+    return;
+  }
+
+  internal::require(sourcemeta::core::is_valid_utf8(*next_cursor),
+                    "Invalid result cursor");
+  result.assign_assume_new("nextCursor", sourcemeta::core::JSON{*next_cursor},
+                           MCP_HASH_NEXT_CURSOR);
 }
 
 auto media_block(const MCPProtocolVersion version, const JSON::StringView type,
@@ -159,7 +179,7 @@ auto mcp_make_embedded_resource(const MCPProtocolVersion version, JSON resource,
 auto mcp_make_resource_blob_content(const JSON::StringView uri,
                                     const JSON::StringView mime_type,
                                     const JSON::StringView blob) -> JSON {
-  require_resource_contents(uri, mime_type);
+  require_resource_contents(uri, mime_type, blob);
   auto result{JSON::make_object()};
   result.assign_assume_new("uri", JSON{uri}, MCP_HASH_URI);
   if (!mime_type.empty()) {
@@ -473,7 +493,7 @@ auto mcp_make_resource_text_content(const JSON::StringView uri,
                                     const JSON::StringView mime_type,
                                     const JSON::StringView text)
     -> sourcemeta::core::JSON {
-  require_resource_contents(uri, mime_type);
+  require_resource_contents(uri, mime_type, text);
   auto entry{sourcemeta::core::JSON::make_object()};
   entry.assign_assume_new("uri", sourcemeta::core::JSON{uri}, MCP_HASH_URI);
   if (!mime_type.empty()) {
@@ -518,11 +538,7 @@ auto mcp_make_tools_list_result(
                              MCP_HASH_RESULT_TYPE);
   }
   result.assign_assume_new("tools", std::move(tools), MCP_HASH_TOOLS);
-  if (next_cursor.has_value()) {
-    result.assign_assume_new("nextCursor",
-                             sourcemeta::core::JSON{next_cursor.value()},
-                             MCP_HASH_NEXT_CURSOR);
-  }
+  assign_cursor(result, next_cursor);
   return mcp_decorate_cacheable_result(version, std::move(result), cache_policy,
                                        MCP_METHOD_TOOLS_LIST);
 }
@@ -543,11 +559,7 @@ auto mcp_make_resources_list_result(
   }
   result.assign_assume_new("resources", std::move(resources),
                            MCP_HASH_RESOURCES);
-  if (next_cursor.has_value()) {
-    result.assign_assume_new("nextCursor",
-                             sourcemeta::core::JSON{next_cursor.value()},
-                             MCP_HASH_NEXT_CURSOR);
-  }
+  assign_cursor(result, next_cursor);
   return mcp_decorate_cacheable_result(version, std::move(result), cache_policy,
                                        MCP_METHOD_RESOURCES_LIST);
 }
@@ -568,11 +580,7 @@ auto mcp_make_resource_templates_list_result(
   }
   result.assign_assume_new("resourceTemplates", std::move(resource_templates),
                            MCP_HASH_RESOURCE_TEMPLATES);
-  if (next_cursor.has_value()) {
-    result.assign_assume_new("nextCursor",
-                             sourcemeta::core::JSON{next_cursor.value()},
-                             MCP_HASH_NEXT_CURSOR);
-  }
+  assign_cursor(result, next_cursor);
   return mcp_decorate_cacheable_result(version, std::move(result), cache_policy,
                                        MCP_METHOD_RESOURCES_TEMPLATES_LIST);
 }
@@ -592,11 +600,7 @@ auto mcp_make_prompts_list_result(
                              MCP_HASH_RESULT_TYPE);
   }
   result.assign_assume_new("prompts", std::move(prompts), MCP_HASH_PROMPTS);
-  if (next_cursor.has_value()) {
-    result.assign_assume_new("nextCursor",
-                             sourcemeta::core::JSON{next_cursor.value()},
-                             MCP_HASH_NEXT_CURSOR);
-  }
+  assign_cursor(result, next_cursor);
   return mcp_decorate_cacheable_result(version, std::move(result), cache_policy,
                                        MCP_METHOD_PROMPTS_LIST);
 }
@@ -747,7 +751,7 @@ auto mcp_make_initialize_response(
                            MCP_HASH_CAPABILITIES);
   result.assign_assume_new("serverInfo", std::move(server_info),
                            MCP_HASH_SERVER_INFO);
-  if (!instructions.empty()) {
+  if (internal::validation::reportable(instructions)) {
     result.assign_assume_new("instructions",
                              sourcemeta::core::JSON{instructions},
                              MCP_HASH_INSTRUCTIONS);
@@ -796,7 +800,7 @@ auto mcp_make_server_discover_response(
                          std::move(server_info), MCP_HASH_META_SERVER_INFO);
   result.assign_assume_new("_meta", std::move(meta), MCP_HASH_META);
 
-  if (!instructions.empty()) {
+  if (internal::validation::reportable(instructions)) {
     result.assign_assume_new("instructions",
                              sourcemeta::core::JSON{instructions},
                              MCP_HASH_INSTRUCTIONS);
@@ -930,7 +934,11 @@ auto mcp_make_subscription_acknowledged_notification(
   }
   if (notifications.resource_subscriptions) {
     auto resources{JSON::make_array()};
+    // The acknowledgement is the list of what the subscription carries, so a
+    // resource dropped from it reports a subscription the client never got
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
     for (const auto uri : *notifications.resource_subscriptions) {
+      internal::require(is_valid_utf8(uri), "Invalid acknowledged resource");
       resources.push_back(JSON{uri});
     }
     filter.assign_assume_new("resourceSubscriptions", std::move(resources),
@@ -1059,7 +1067,7 @@ auto mcp_make_prompts_get_result(const MCPProtocolVersion version,
         "Invalid prompt message");
   }
   auto result{JSON::make_object()};
-  if (!description.empty()) {
+  if (internal::validation::reportable(description)) {
     result.assign_assume_new("description", JSON{description},
                              sourcemeta::core::MCP_HASH_DESCRIPTION);
   }
