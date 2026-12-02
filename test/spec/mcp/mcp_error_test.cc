@@ -655,6 +655,114 @@ TEST(make_error_url_elicitation_rejects_a_relative_elicitation_url) {
       })JSON")));
 }
 
+TEST(make_error_url_elicitation_rejects_a_non_string_elicitation_identifier) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
+      sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
+      "URL elicitation required", sourcemeta::core::parse_json(R"JSON({
+        "elicitations": [
+          {
+            "mode": "url",
+            "elicitationId": 1,
+            "message": "m",
+            "url": "https://a.test/b"
+          }
+        ]
+      })JSON")));
+}
+
+// The revision that defines this error requires the member that names an
+// elicitation, so bytes a response cannot hold leave it with nothing to name
+// rather than a member to leave out
+// https://modelcontextprotocol.io/specification/2025-11-25/schema
+TEST(make_error_url_elicitation_rejects_an_unreadable_elicitation_identifier) {
+  const sourcemeta::core::JSON identifier{1};
+  auto data{sourcemeta::core::parse_json(R"JSON({
+    "elicitations": [
+      { "mode": "url", "message": "m", "url": "https://a.test/b" }
+    ]
+  })JSON")};
+  data.at("elicitations")
+      .at(0)
+      .assign("elicitationId", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
+      sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
+      "URL elicitation required", std::move(data)));
+}
+
+TEST(make_error_url_elicitation_rejects_an_unreadable_elicitation_message) {
+  const sourcemeta::core::JSON identifier{1};
+  auto data{sourcemeta::core::parse_json(R"JSON({
+    "elicitations": [
+      { "mode": "url", "elicitationId": "e1", "url": "https://a.test/b" }
+    ]
+  })JSON")};
+  data.at("elicitations")
+      .at(0)
+      .assign("message", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
+      sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
+      "URL elicitation required", std::move(data)));
+}
+
+TEST(make_error_url_elicitation_rejects_an_unreadable_elicitation_url) {
+  const sourcemeta::core::JSON identifier{1};
+  auto data{sourcemeta::core::parse_json(R"JSON({
+    "elicitations": [
+      { "mode": "url", "elicitationId": "e1", "message": "m" }
+    ]
+  })JSON")};
+  data.at("elicitations")
+      .at(0)
+      .assign("url", sourcemeta::core::JSON{"https://a.test/a\xFF"});
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
+      sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
+      "URL elicitation required", std::move(data)));
+}
+
+// Text outside the ASCII range and a control character a response escapes are
+// both values a reply can hold, so they reach the client as they arrived
+// https://modelcontextprotocol.io/specification/2025-11-25/schema
+TEST(make_error_url_elicitation_accepts_text_beyond_ascii) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_EQ(sourcemeta::core::mcp_make_error(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
+                sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
+                "URL elicitation required",
+                sourcemeta::core::parse_json(R"JSON({
+                  "elicitations": [
+                    {
+                      "mode": "url",
+                      "elicitationId": "caf\u00e9\u0001",
+                      "message": "Se connecter \u00e0 caf\u00e9",
+                      "url": "https://a.test/b"
+                    }
+                  ]
+                })JSON")),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32042,
+      "message": "URL elicitation required",
+      "data": {
+        "elicitations": [
+          {
+            "mode": "url",
+            "elicitationId": "caf\u00e9\u0001",
+            "message": "Se connecter \u00e0 caf\u00e9",
+            "url": "https://a.test/b"
+          }
+        ]
+      }
+    }
+  })JSON"));
+}
+
 TEST(make_error_url_elicitation_rejects_unreadable_elicitation_metadata) {
   const sourcemeta::core::JSON identifier{1};
   EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(

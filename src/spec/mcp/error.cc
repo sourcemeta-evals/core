@@ -87,12 +87,11 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
       internal::require(
           (mode != nullptr) && mode->is_string() &&
               mode->to_string() == "url" &&
-              internal::validation::string_field(
+              internal::validation::text_field(
                   elicitation, "elicitationId",
-                  sourcemeta::core::MCP_HASH_ELICITATION_ID, true) &&
-              internal::validation::string_field(
-                  elicitation, "message", sourcemeta::core::MCP_HASH_MESSAGE,
-                  true) &&
+                  sourcemeta::core::MCP_HASH_ELICITATION_ID) &&
+              internal::validation::text_field(
+                  elicitation, "message", sourcemeta::core::MCP_HASH_MESSAGE) &&
               internal::validation::uri_field(
                   elicitation, "url", sourcemeta::core::MCP_HASH_URL, true) &&
               internal::valid_meta(version, elicitation),

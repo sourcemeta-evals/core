@@ -77,6 +77,17 @@ inline auto string_field(const JSON &value, const JSON::StringView name,
   return item == nullptr ? !required : item->is_string();
 }
 
+// A response carries what it reports and a JSON-RPC message must be UTF-8, so a
+// member an error names and the revision requires of it has to be text rather
+// than bytes no reply can hold
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+inline auto text_field(const JSON &value, const JSON::StringView name,
+                       const JSON::Object::hash_type &hash) -> bool {
+  const auto *item{field(value, name, hash)};
+  return (item != nullptr) && item->is_string() &&
+         sourcemeta::core::is_valid_utf8(item->to_string());
+}
+
 inline auto
 optional_fields(const JSON &value,
                 const std::initializer_list<
