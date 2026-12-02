@@ -1152,6 +1152,7 @@ inline auto valid_input_response(const JSON::StringView method,
       const auto *uri{
           validation::field(root, "uri", sourcemeta::core::MCP_HASH_URI)};
       if ((uri == nullptr) || !uri->is_string() ||
+          !sourcemeta::core::is_valid_utf8(uri->to_string()) ||
           !uri->to_string().starts_with("file://") ||
           !validation::string_field(root, "name",
                                     sourcemeta::core::MCP_HASH_NAME) ||

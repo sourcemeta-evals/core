@@ -8753,6 +8753,29 @@ TEST(sampling_history_rejects_a_non_object_tool_input) {
                      "Invalid or unsupported nested input requests");
 }
 
+// A root names the place it stands for in the member its own shape requires,
+// and the continuation carrying it is a message, so bytes no message can hold
+// name no root
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(validate_continuation_rejects_a_root_place_that_is_not_text) {
+  auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    },
+    "inputResponses": { "roots": { "roots": [ {} ] } }
+  })JSON")};
+  parameters.at("inputResponses")
+      .at("roots")
+      .at("roots")
+      .at(0)
+      .assign("uri", sourcemeta::core::JSON{"file:///a\xFF"});
+  const auto prior{sourcemeta::core::parse_json(
+      R"JSON({ "roots": { "method": "roots/list" } })JSON")};
+  EXPECT_FALSE(sourcemeta::core::mcp_validate_continuation(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, parameters, prior));
+}
+
 // Metadata nested inside a continuation response follows the same key and
 // tracing rules as metadata anywhere else
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/index#_meta
