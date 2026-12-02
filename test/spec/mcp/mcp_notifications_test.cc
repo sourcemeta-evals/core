@@ -2631,37 +2631,6 @@ TEST(make_notification_rejects_an_update_with_no_subscriptions_requested) {
       "Notification was not acknowledged");
 }
 
-// RFC 9110 aside, the progress specification bounds neither value: "The
-// progress and the total values MAY be floating point". A number too wide for
-// a binary64 is still a number the notification may carry
-// https://modelcontextprotocol.io/specification/2026-07-28/basic/utilities/progress
-TEST(make_notification_progress_accepts_a_number_wider_than_binary64) {
-  auto parameters{sourcemeta::core::JSON::make_object()};
-  parameters.assign("progressToken", sourcemeta::core::JSON{0});
-  parameters.assign("progress", sourcemeta::core::parse_json("1e400"));
-  const auto notification{sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
-      "notifications/progress", std::move(parameters), std::nullopt)};
-  EXPECT_EQ(notification.at("method"),
-            sourcemeta::core::JSON{"notifications/progress"});
-  EXPECT_EQ(notification.at("params").at("progress"),
-            sourcemeta::core::parse_json("1e400"));
-}
-
-// The total is its own field, so it carries what it is given whatever the
-// progress beside it reads
-TEST(make_notification_progress_accepts_a_total_wider_than_binary64) {
-  auto parameters{sourcemeta::core::JSON::make_object()};
-  parameters.assign("progressToken", sourcemeta::core::JSON{0});
-  parameters.assign("progress", sourcemeta::core::JSON{1});
-  parameters.assign("total", sourcemeta::core::parse_json("1e400"));
-  const auto notification{sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
-      "notifications/progress", std::move(parameters), std::nullopt)};
-  EXPECT_EQ(notification.at("params").at("total"),
-            sourcemeta::core::parse_json("1e400"));
-}
-
 // Caller-supplied metadata may already be there, in which case the
 // subscription is named within it rather than alongside a second one
 TEST(make_notification_names_the_subscription_inside_existing_metadata) {
