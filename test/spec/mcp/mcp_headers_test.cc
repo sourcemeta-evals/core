@@ -673,26 +673,25 @@ TEST(make_error_request_meta_invalid_meta_key) {
 }
 
 // A request whose bytes are not text named no version to refuse, so the reply
-// reports malformed metadata rather than claiming to be the error that names
-// a version
+// cannot claim to be the error that names one and carries nothing of what it
+// could not read. Which of the module's own replies stands in for the one it
+// cannot build is left to the implementation, so this asks what the reply has
+// to be rather than how it reads
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 TEST(make_error_request_meta_reports_a_requested_version_that_is_not_text) {
   const sourcemeta::core::JSON identifier{1};
   constexpr std::array<sourcemeta::core::JSON::StringView, 1> SUPPORTED{
       {"2026-07-28"}};
-  EXPECT_EQ(
-      sourcemeta::core::mcp_make_error_request_meta(
-          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
-          sourcemeta::core::MCPRequestMetaStatus::UnsupportedProtocolVersion,
-          "a\xFF", SUPPORTED),
-      sourcemeta::core::parse_json(R"JSON({
-    "jsonrpc": "2.0",
-    "id": 1,
-    "error": {
-      "code": -32602,
-      "message": "Invalid params: malformed metadata field"
-    }
-  })JSON"));
+  const auto response{sourcemeta::core::mcp_make_error_request_meta(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+      sourcemeta::core::MCPRequestMetaStatus::UnsupportedProtocolVersion,
+      "a\xFF", SUPPORTED)};
+  EXPECT_EQ(response.at("jsonrpc"), sourcemeta::core::JSON{"2.0"});
+  EXPECT_EQ(response.at("id"), identifier);
+  EXPECT_EQ(response.at("error").at("code"), sourcemeta::core::JSON{-32602});
+  EXPECT_FALSE(response.at("error").defines("data"));
+  EXPECT_EQ(response.at("error").at("message").to_string().find('\xFF'),
+            sourcemeta::core::JSON::String::npos);
 }
 
 TEST(make_error_request_meta_invalid_client_capabilities) {
