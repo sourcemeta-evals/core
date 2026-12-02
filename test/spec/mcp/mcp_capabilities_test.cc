@@ -53,6 +53,17 @@ TEST(parse_client_capabilities_roots_list_changed_ignored_on_2026_07_28) {
   EXPECT_FALSE(capabilities.roots_list_changed);
 }
 
+// A member the revision no longer knows is read by nothing, so whatever stands
+// there is left where it is rather than held to the shape it once had
+TEST(parse_client_capabilities_roots_list_changed_of_any_type_on_2026_07_28) {
+  const auto capabilities{sourcemeta::core::mcp_parse_client_capabilities(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+      sourcemeta::core::parse_json(
+          R"JSON({ "roots": { "listChanged": "yes" } })JSON"))};
+  EXPECT_TRUE(capabilities.roots);
+  EXPECT_FALSE(capabilities.roots_list_changed);
+}
+
 TEST(parse_client_capabilities_sampling_context_and_tools_2025_11_25) {
   const auto capabilities{sourcemeta::core::mcp_parse_client_capabilities(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
@@ -104,6 +115,17 @@ TEST(parse_client_capabilities_elicitation_ignored_on_2025_03_26) {
   const auto capabilities{sourcemeta::core::mcp_parse_client_capabilities(
       sourcemeta::core::MCPProtocolVersion::V_2025_03_26,
       sourcemeta::core::parse_json(R"JSON({ "elicitation": {} })JSON"))};
+  EXPECT_FALSE(capabilities.elicitation);
+  EXPECT_FALSE(capabilities.elicitation_form);
+  EXPECT_FALSE(capabilities.elicitation_url);
+}
+
+// A capability the revision does not know is read by nothing, so whatever
+// stands there is left where it is rather than held to a shape
+TEST(parse_client_capabilities_elicitation_of_any_type_on_2025_03_26) {
+  const auto capabilities{sourcemeta::core::mcp_parse_client_capabilities(
+      sourcemeta::core::MCPProtocolVersion::V_2025_03_26,
+      sourcemeta::core::parse_json(R"JSON({ "elicitation": 1 })JSON"))};
   EXPECT_FALSE(capabilities.elicitation);
   EXPECT_FALSE(capabilities.elicitation_form);
   EXPECT_FALSE(capabilities.elicitation_url);
