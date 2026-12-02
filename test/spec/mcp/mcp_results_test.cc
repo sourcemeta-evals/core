@@ -2504,6 +2504,53 @@ TEST(initialize_supported_subset) {
             sourcemeta::core::JSON{"2025-03-26"});
 }
 
+// A request that also names a member a response would use is still a request,
+// and no revision closes the handshake request to further members, so it is
+// answered as the same request without one is
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#initializerequest
+TEST(initialize_accepts_a_request_that_also_carries_a_result) {
+  const std::array<sourcemeta::core::JSON::StringView, 1> only{{"2025-03-26"}};
+  const auto init{sourcemeta::core::parse_json(
+      R"JSON({
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-03-26",
+          "capabilities": {},
+          "clientInfo": { "name": "client", "version": "1" }
+        }
+      })JSON")};
+  auto mixed{init};
+  mixed.assign("result", sourcemeta::core::JSON::make_object());
+  EXPECT_EQ(sourcemeta::core::mcp_make_initialize_response(
+                mixed, {}, {.name = "server", .version = "1"}, only),
+            sourcemeta::core::mcp_make_initialize_response(
+                init, {}, {.name = "server", .version = "1"}, only));
+}
+
+TEST(initialize_accepts_a_request_that_also_carries_an_error) {
+  const std::array<sourcemeta::core::JSON::StringView, 1> only{{"2025-03-26"}};
+  const auto init{sourcemeta::core::parse_json(
+      R"JSON({
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2025-03-26",
+          "capabilities": {},
+          "clientInfo": { "name": "client", "version": "1" }
+        }
+      })JSON")};
+  auto mixed{init};
+  mixed.assign("error", sourcemeta::core::parse_json(
+                            R"JSON({ "code": -1, "message": "a" })JSON"));
+  EXPECT_EQ(sourcemeta::core::mcp_make_initialize_response(
+                mixed, {}, {.name = "server", .version = "1"}, only),
+            sourcemeta::core::mcp_make_initialize_response(
+                init, {}, {.name = "server", .version = "1"}, only));
+}
+
 TEST(initialize_missing_client_info) {
   const std::array<sourcemeta::core::JSON::StringView, 1> only{{"2025-03-26"}};
   const auto init{sourcemeta::core::parse_json(
