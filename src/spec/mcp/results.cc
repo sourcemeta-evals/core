@@ -38,7 +38,7 @@ auto apply_presentation(
   using namespace sourcemeta::core;
   if (mcp_protocol_version_at_least(version,
                                     MCPProtocolVersion::V_2025_06_18) &&
-      !presentation.title.empty()) {
+      internal::validation::reportable(presentation.title)) {
     value.assign_assume_new(JSON::String{"title"}, JSON{presentation.title},
                             MCP_HASH_TITLE);
   }
@@ -182,7 +182,7 @@ auto mcp_make_resource_blob_content(const JSON::StringView uri,
   require_resource_contents(uri, mime_type, blob);
   auto result{JSON::make_object()};
   result.assign_assume_new("uri", JSON{uri}, MCP_HASH_URI);
-  if (!mime_type.empty()) {
+  if (internal::validation::reportable(mime_type)) {
     result.assign_assume_new("mimeType", JSON{mime_type}, MCP_HASH_MIME_TYPE);
   }
   result.assign_assume_new("blob", JSON{blob}, MCP_HASH_BLOB);
@@ -216,11 +216,11 @@ auto mcp_make_resource_link(const MCPProtocolVersion version,
                           MCP_HASH_TYPE);
   block.assign_assume_new("uri", sourcemeta::core::JSON{uri}, MCP_HASH_URI);
   block.assign_assume_new("name", sourcemeta::core::JSON{name}, MCP_HASH_NAME);
-  if (!description.empty()) {
+  if (internal::validation::reportable(description)) {
     block.assign_assume_new("description", sourcemeta::core::JSON{description},
                             MCP_HASH_DESCRIPTION);
   }
-  if (!mime_type.empty()) {
+  if (internal::validation::reportable(mime_type)) {
     block.assign_assume_new("mimeType", sourcemeta::core::JSON{mime_type},
                             MCP_HASH_MIME_TYPE);
   }
@@ -461,12 +461,12 @@ auto mcp_make_resource(const MCPProtocolVersion version,
   resource.assign_assume_new("uri", sourcemeta::core::JSON{uri}, MCP_HASH_URI);
   resource.assign_assume_new("name", sourcemeta::core::JSON{name},
                              MCP_HASH_NAME);
-  if (!description.empty()) {
+  if (internal::validation::reportable(description)) {
     resource.assign_assume_new("description",
                                sourcemeta::core::JSON{description},
                                MCP_HASH_DESCRIPTION);
   }
-  if (!mime_type.empty()) {
+  if (internal::validation::reportable(mime_type)) {
     resource.assign_assume_new("mimeType", sourcemeta::core::JSON{mime_type},
                                MCP_HASH_MIME_TYPE);
   }
@@ -496,7 +496,7 @@ auto mcp_make_resource_text_content(const JSON::StringView uri,
   require_resource_contents(uri, mime_type, text);
   auto entry{sourcemeta::core::JSON::make_object()};
   entry.assign_assume_new("uri", sourcemeta::core::JSON{uri}, MCP_HASH_URI);
-  if (!mime_type.empty()) {
+  if (internal::validation::reportable(mime_type)) {
     entry.assign_assume_new("mimeType", sourcemeta::core::JSON{mime_type},
                             MCP_HASH_MIME_TYPE);
   }
@@ -617,11 +617,11 @@ auto mcp_make_resource_template(const MCPProtocolVersion version,
   entry.assign_assume_new("uriTemplate", sourcemeta::core::JSON{uri_template},
                           MCP_HASH_URI_TEMPLATE);
   entry.assign_assume_new("name", sourcemeta::core::JSON{name}, MCP_HASH_NAME);
-  if (!description.empty()) {
+  if (internal::validation::reportable(description)) {
     entry.assign_assume_new("description", sourcemeta::core::JSON{description},
                             MCP_HASH_DESCRIPTION);
   }
-  if (!mime_type.empty()) {
+  if (internal::validation::reportable(mime_type)) {
     entry.assign_assume_new("mimeType", sourcemeta::core::JSON{mime_type},
                             MCP_HASH_MIME_TYPE);
   }
@@ -646,7 +646,7 @@ auto mcp_make_tool_descriptor(
 
   auto entry{sourcemeta::core::JSON::make_object()};
   entry.assign_assume_new("name", sourcemeta::core::JSON{name}, MCP_HASH_NAME);
-  if (!description.empty()) {
+  if (internal::validation::reportable(description)) {
     entry.assign_assume_new("description", sourcemeta::core::JSON{description},
                             MCP_HASH_DESCRIPTION);
   }
@@ -658,7 +658,7 @@ auto mcp_make_tool_descriptor(
   }
 
   auto annotations_object{sourcemeta::core::JSON::make_object()};
-  if (!annotations.title.empty()) {
+  if (internal::validation::reportable(annotations.title)) {
     annotations_object.assign_assume_new(
         "title", sourcemeta::core::JSON{annotations.title}, MCP_HASH_TITLE);
   }
@@ -1230,16 +1230,18 @@ auto write_result_impl(std::ostream &stream, const MCPProtocolVersion version,
   // NOLINTNEXTLINE(performance-unnecessary-copy-initialization)
   const auto envelope_identifier{identifier};
   const JSON::String operation{method};
-  // Guidance is there to be read, so a precomputed one whose bytes no message
-  // can hold leaves this copy without the member, which is what the builder
-  // for the same result does with the same bytes
-  if (method == MCP_METHOD_SERVER_DISCOVER) {
-    internal::validation::drop_unreportable(
-        result, "instructions", sourcemeta::core::MCP_HASH_INSTRUCTIONS);
-  }
   decorate_result(version, result, server_info);
   if (cache_policy) {
     decorate_cacheable_result(version, result, *cache_policy, operation);
+  }
+  // Guidance is there to be read, so a precomputed one whose bytes no message
+  // can hold leaves this copy without the member, which is what the builder
+  // for the same result does with the same bytes. A member leaving shifts what
+  // the object holds, so everything borrowed out of it is read first, and what
+  // says which operation this is was copied for the same reason
+  if (operation == MCP_METHOD_SERVER_DISCOVER) {
+    internal::validation::drop_unreportable(
+        result, "instructions", sourcemeta::core::MCP_HASH_INSTRUCTIONS);
   }
   stringify(jsonrpc_make_success(envelope_identifier, std::move(result)),
             stream);

@@ -1214,6 +1214,26 @@ TEST(make_error_header_mismatch_does_not_check_data_on_2026_07_28) {
   })JSON"));
 }
 
+// What a caller attaches to an error is the caller's to shape, so the general
+// builder forwards it as it arrives even where its members share the names a
+// specialized builder reads
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/index#error-objects
+TEST(make_error_keeps_opaque_data_under_a_header_mismatch_code) {
+  const sourcemeta::core::JSON identifier{1};
+  auto data{sourcemeta::core::JSON::make_object()};
+  data.assign("header", sourcemeta::core::JSON{"a\xFF"});
+  data.assign("headerValue", sourcemeta::core::JSON{"a\xFF"});
+  data.assign("bodyValue", sourcemeta::core::JSON{"a\xFF"});
+  data.assign("nested", sourcemeta::core::JSON{data});
+  EXPECT_EQ(sourcemeta::core::mcp_make_error(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+                sourcemeta::core::MCP_CODE_HEADER_MISMATCH, "Header mismatch",
+                data)
+                .at("error")
+                .at("data"),
+            data);
+}
+
 TEST(make_error_unsupported_protocol_version_builder) {
   const sourcemeta::core::JSON identifier{7};
   constexpr std::array<sourcemeta::core::JSON::StringView, 2> SUPPORTED{

@@ -1644,6 +1644,21 @@ TEST(make_notification_message_omits_a_logger_that_is_not_text) {
   })JSON"));
 }
 
+// What a log record carries is the caller's to shape, so the same bytes that
+// leave the logger name out stay as they are in the record itself
+TEST(make_notification_message_keeps_data_a_logger_could_not_carry) {
+  auto parameters{
+      sourcemeta::core::parse_json(R"JSON({ "level": "info" })JSON")};
+  parameters.assign("logger", sourcemeta::core::JSON{"a\xFF"});
+  parameters.assign("data", sourcemeta::core::JSON{"a\xFF"});
+  const auto notification{sourcemeta::core::mcp_make_notification(
+      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+      "notifications/message", std::move(parameters), std::nullopt)};
+  EXPECT_FALSE(notification.at("params").defines("logger"));
+  EXPECT_EQ(notification.at("params").at("data"),
+            sourcemeta::core::JSON{"a\xFF"});
+}
+
 TEST(make_notification_message_rejects_a_non_string_logger) {
   EXPECT_MCP_REJECTS(
       sourcemeta::core::mcp_make_notification(

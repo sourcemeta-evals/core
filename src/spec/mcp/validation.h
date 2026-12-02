@@ -94,7 +94,8 @@ inline auto reportable(const JSON::StringView value) -> bool {
 // grounds, which leaves the message carrying everything else it names, while a
 // member of the wrong type is left where it is for its own check to turn down.
 // What an object holds shifts as a member leaves it, so a caller reaches for
-// this before it takes a pointer into that object
+// this either before it takes a pointer into that object or once it is done
+// with the pointers it holds
 inline auto drop_unreportable(JSON &value, const JSON::StringView name,
                               const JSON::Object::hash_type &hash) -> void {
   const auto *item{field(value, name, hash)};
@@ -148,7 +149,10 @@ inline auto timestamp_field(const JSON &value, const JSON::StringView name,
 }
 
 // A media type is the one the HTTP module already parses, since the examples
-// the specification gives are ordinary ones such as "image/svg+xml"
+// the specification gives are ordinary ones such as "image/svg+xml". A field
+// value admits octets a message cannot hold, and a quoted parameter is where
+// they reach a type that otherwise reads as one, so this asks for text as well
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 inline auto media_type_field(const JSON &value, const JSON::StringView name,
                              const JSON::Object::hash_type &hash,
                              const bool required = false) -> bool {
@@ -158,6 +162,7 @@ inline auto media_type_field(const JSON &value, const JSON::StringView name,
   }
 
   return item->is_string() &&
+         sourcemeta::core::is_valid_utf8(item->to_string()) &&
          sourcemeta::core::http_parse_media_type(item->to_string()).has_value();
 }
 
@@ -516,9 +521,19 @@ inline auto sampling_options(const JSON &params) -> bool {
       (temperature != nullptr) && !temperature->is_number()) {
     return false;
   }
+  // A stop sequence is one of the strings generation stops on, so bytes no
+  // message can hold would have the request stop on something the caller never
+  // gave rather than leave an entry out
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
   if (const auto *stop{field(params, "stopSequences",
                              sourcemeta::core::MCP_HASH_STOP_SEQUENCES)};
-      (stop != nullptr) && !stop->is_array_of_strings()) {
+      (stop != nullptr) &&
+      (!stop->is_array_of_strings() ||
+       !std::all_of(stop->as_array().cbegin(), stop->as_array().cend(),
+                    [](const auto &sequence) {
+                      return sourcemeta::core::is_valid_utf8(
+                          sequence.to_string());
+                    }))) {
     return false;
   }
   if (const auto *choice{
@@ -708,16 +723,17 @@ inline auto make_implementation(const MCPProtocolVersion version,
                            sourcemeta::core::MCP_HASH_NAME);
   result.assign_assume_new("version", JSON{value.version},
                            sourcemeta::core::MCP_HASH_VERSION);
-  if (mcp_supports_implementation_title(version) && !value.title.empty()) {
+  if (mcp_supports_implementation_title(version) &&
+      validation::reportable(value.title)) {
     result.assign_assume_new("title", JSON{value.title},
                              sourcemeta::core::MCP_HASH_TITLE);
   }
   if (mcp_supports_implementation_description(version)) {
-    if (!value.description.empty()) {
+    if (validation::reportable(value.description)) {
       result.assign_assume_new("description", JSON{value.description},
                                sourcemeta::core::MCP_HASH_DESCRIPTION);
     }
-    if (!value.website_url.empty()) {
+    if (validation::reportable(value.website_url)) {
       result.assign_assume_new("websiteUrl", JSON{value.website_url},
                                sourcemeta::core::MCP_HASH_WEBSITE_URL);
     }

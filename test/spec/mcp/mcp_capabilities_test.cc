@@ -363,6 +363,25 @@ TEST(serialize_client_capabilities_experimental) {
           R"JSON({ "experimental": { "custom": {} } })JSON"));
 }
 
+// An experimental capability is not a closed set and no revision says what one
+// carries, so a snapshot of it goes back out as it came in
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/index#capabilities
+TEST(
+    serialize_client_capabilities_keeps_an_experimental_setting_that_is_not_text) {
+  auto custom{sourcemeta::core::JSON::make_object()};
+  custom.assign("setting", sourcemeta::core::JSON{"a\xFF"});
+  auto experimental{sourcemeta::core::JSON::make_object()};
+  experimental.assign("custom", std::move(custom));
+  sourcemeta::core::MCPClientCapabilities capabilities;
+  capabilities.experimental = experimental;
+  auto expected{sourcemeta::core::JSON::make_object()};
+  expected.assign("experimental", std::move(experimental));
+  EXPECT_EQ(
+      sourcemeta::core::mcp_serialize_client_capabilities(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, capabilities),
+      expected);
+}
+
 TEST(serialize_client_capabilities_preserves_opaque_roots_settings) {
   auto capabilities{sourcemeta::core::mcp_parse_client_capabilities(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
