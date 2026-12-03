@@ -354,7 +354,13 @@ auto compact(ExpansionState &state, const ActiveContext &active_context,
         if (reverse_definition != node_context.terms.cend() &&
             reverse_definition->second.reverse) {
           // The compacted value already reflects the term's @set container.
-          add_value(result, reverse.first, JSON{reverse.second}, false);
+          if (reverse.second.is_array() && result.defines(reverse.first)) {
+            for (const auto &member : reverse.second.as_array()) {
+              add_value(result, reverse.first, JSON{member}, true);
+            }
+          } else {
+            add_value(result, reverse.first, JSON{reverse.second}, false);
+          }
         } else {
           reverse_map.assign(reverse.first, reverse.second);
         }

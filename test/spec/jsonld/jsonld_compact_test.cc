@@ -2369,6 +2369,32 @@ TEST(a_named_graph_holding_one_node_collapses_and_keeps_its_name) {
   EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
 }
 
+TEST(an_aliased_graph_entry_keeps_its_singleton_member_array) {
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/g",
+      "@graph": [
+        {
+          "@id": "http://example.com/n",
+          "http://example.com/q": [ { "@value": "v" } ]
+        }
+      ]
+    }
+  ])");
+
+  const auto context = sourcemeta::core::parse_json(R"({
+    "g": "@graph"
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@id": "http://example.com/g",
+    "g": [ { "@id": "http://example.com/n", "http://example.com/q": "v" } ],
+    "@context": { "g": "@graph" }
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
+}
+
 TEST(a_typed_value_matching_the_term_type_drops_its_type) {
   // A term coercing a type carries it, so a value object stating that very
   // type need not state it again (Section 6.1.2)
@@ -4216,4 +4242,99 @@ TEST(a_legacy_reverse_alias_collision_joins_the_map) {
   EXPECT_EQ(sourcemeta::core::jsonld_compact(
                 input, context, "", {}, sourcemeta::core::JSONLDVersion::V1_0),
             expected);
+}
+
+TEST(a_multivalued_reverse_property_stands_whole_on_a_free_name) {
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/a",
+      "@reverse": {
+        "http://example.com/q": [
+          { "@id": "http://example.com/b" },
+          { "@id": "http://example.com/c" }
+        ]
+      }
+    }
+  ])");
+
+  const auto context = sourcemeta::core::parse_json(R"({
+    "child": { "@reverse": "http://example.com/q" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@id": "http://example.com/a",
+    "child": [
+      { "@id": "http://example.com/b" },
+      { "@id": "http://example.com/c" }
+    ],
+    "@context": {
+      "child": { "@reverse": "http://example.com/q" }
+    }
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
+}
+
+TEST(a_multivalued_reverse_property_joins_its_empty_namesake_one_by_one) {
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/a",
+      "http://example.com/p": [],
+      "@reverse": {
+        "http://example.com/q": [
+          { "@id": "http://example.com/b" },
+          { "@id": "http://example.com/c" }
+        ]
+      }
+    }
+  ])");
+
+  const auto context = sourcemeta::core::parse_json(R"({
+    "http://example.com/p": { "@reverse": "http://example.com/q" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@id": "http://example.com/a",
+    "http://example.com/p": [
+      { "@id": "http://example.com/b" },
+      { "@id": "http://example.com/c" }
+    ],
+    "@context": {
+      "http://example.com/p": { "@reverse": "http://example.com/q" }
+    }
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
+}
+
+TEST(an_empty_property_joins_its_promoted_reverse_namesake_without_nesting) {
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/a",
+      "@reverse": {
+        "http://example.com/q": [
+          { "@id": "http://example.com/b" },
+          { "@id": "http://example.com/c" }
+        ]
+      },
+      "http://example.com/p": []
+    }
+  ])");
+
+  const auto context = sourcemeta::core::parse_json(R"({
+    "http://example.com/p": { "@reverse": "http://example.com/q" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@id": "http://example.com/a",
+    "http://example.com/p": [
+      { "@id": "http://example.com/b" },
+      { "@id": "http://example.com/c" }
+    ],
+    "@context": {
+      "http://example.com/p": { "@reverse": "http://example.com/q" }
+    }
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
 }
