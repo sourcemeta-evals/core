@@ -299,8 +299,18 @@ auto compact(ExpansionState &state, const ActiveContext &active_context,
         const auto reverse_definition{node_context.terms.find(reverse.first)};
         if (reverse_definition != node_context.terms.cend() &&
             reverse_definition->second.reverse) {
-          // The compacted value already reflects the term's @set container.
-          add_value(result, reverse.first, JSON{reverse.second}, false);
+          // The compacted value already reflects the term's @set container,
+          // and the members of an array join one by one so that a property
+          // already compacted onto the same name never nests them ("use add
+          // value to add value to the property entry in result using true for
+          // as array", JSON-LD 1.1 API Section 6.1.2)
+          if (reverse.second.is_array() && result.defines(reverse.first)) {
+            for (const auto &member : reverse.second.as_array()) {
+              add_value(result, reverse.first, JSON{member}, true);
+            }
+          } else {
+            add_value(result, reverse.first, JSON{reverse.second}, false);
+          }
         } else {
           reverse_map.assign(reverse.first, reverse.second);
         }
