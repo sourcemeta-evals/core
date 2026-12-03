@@ -215,6 +215,8 @@ auto compact(ExpansionState &state, const ActiveContext &active_context,
   JSON scoped_inverse{base_inverse};
   bool scoped_changed{false};
   if (scoped_definition != nullptr && scoped_definition->context.has_value()) {
+    const ContextBaseScope context_origin{state,
+                                          scoped_definition->context_base};
     // A property-scoped context may legally override protected terms.
     const bool saved_override{state.protected_override};
     const bool saved_context_protected{state.context_protected};
@@ -279,6 +281,8 @@ auto compact(ExpansionState &state, const ActiveContext &active_context,
       const auto iterator{context.terms.find(type)};
       if (iterator != context.terms.cend() &&
           iterator->second.context.has_value()) {
+        const ContextBaseScope context_origin{state,
+                                              iterator->second.context_base};
         process_context(state, typed, iterator->second.context.value(),
                         EMPTY_WEAK_POINTER, false);
         typed_changed = true;
