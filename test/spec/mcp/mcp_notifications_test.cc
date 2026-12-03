@@ -820,6 +820,30 @@ TEST(make_notification_cancellation_rejects_non_string_reason) {
                      "Invalid cancellation notification");
 }
 
+// What a vendor hangs on a notification under its own key is the vendor's to
+// shape, whatever it holds, so the bytes that leave the reason out stay as
+// they are everywhere the caller owns what they say
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/index#_meta
+TEST(make_notification_cancellation_keeps_metadata_of_its_own) {
+  auto nested{sourcemeta::core::JSON::make_object()};
+  nested.assign("inner", sourcemeta::core::JSON{"a\xFF"});
+  auto list{sourcemeta::core::JSON::make_array()};
+  list.push_back(sourcemeta::core::JSON{"a\xFF"});
+  auto metadata{sourcemeta::core::JSON::make_object()};
+  metadata.assign("example.com/text", sourcemeta::core::JSON{"a\xFF"});
+  metadata.assign("example.com/object", std::move(nested));
+  metadata.assign("example.com/array", std::move(list));
+  auto parameters{
+      sourcemeta::core::parse_json(R"JSON({ "requestId": 5 })JSON")};
+  parameters.assign("reason", sourcemeta::core::JSON{"a\xFF"});
+  parameters.assign("_meta", metadata);
+  const auto notification{sourcemeta::core::mcp_make_notification(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, false,
+      "notifications/cancelled", std::move(parameters), std::nullopt)};
+  EXPECT_FALSE(notification.at("params").defines("reason"));
+  EXPECT_EQ(notification.at("params").at("_meta"), metadata);
+}
+
 // A server may only cancel the listen request that opened the stream it is
 // serving
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions
@@ -1494,6 +1518,22 @@ TEST(make_notification_progress_2025_11_25) {
   })JSON"));
 }
 
+// Neither field is bounded, so a number wider or finer than a binary64 could
+// stand in for is reported as the number it was given
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/utilities/progress
+TEST(make_notification_progress_keeps_numbers_beyond_binary64) {
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "progressToken": 0,
+    "progress": 1e400,
+    "total": 1e-400
+  })JSON")};
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+                "notifications/progress", parameters, std::nullopt)
+                .at("params"),
+            parameters);
+}
+
 TEST(make_notification_progress_rejects_an_unreadable_token) {
   EXPECT_MCP_REJECTS(
       sourcemeta::core::mcp_make_notification(
@@ -1668,6 +1708,24 @@ TEST(make_notification_message_rejects_a_non_string_logger) {
               R"JSON({ "level": "info", "logger": 1, "data": null })JSON"),
           std::nullopt),
       "Invalid logging notification");
+}
+
+// The revision before the reserved tracing values arrived asks a key for its
+// format and nothing of what it names, so a record's own metadata goes out
+// unchanged there too
+// https://modelcontextprotocol.io/specification/2025-11-25/basic/index#_meta
+TEST(make_notification_message_keeps_metadata_of_its_own) {
+  auto metadata{sourcemeta::core::JSON::make_object()};
+  metadata.assign("example.com/text", sourcemeta::core::JSON{"a\xFF"});
+  auto parameters{sourcemeta::core::parse_json(
+      R"JSON({ "level": "info", "data": null })JSON")};
+  parameters.assign("_meta", metadata);
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+                "notifications/message", std::move(parameters), std::nullopt)
+                .at("params")
+                .at("_meta"),
+            metadata);
 }
 
 // Logging in 2026-07-28 is opted into per request through the log level in

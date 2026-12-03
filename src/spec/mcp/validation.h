@@ -1058,7 +1058,12 @@ inline auto valid_input_requests(const JSON &value,
                                          sourcemeta::core::MCP_HASH_METHOD)};
     const auto *params{validation::field(request, "params",
                                          sourcemeta::core::MCP_HASH_PARAMS)};
-    if ((method == nullptr) || !method->is_string() ||
+    // The result names every request it asks for and the continuation answers
+    // each one by that name, so a name no message can hold leaves a request
+    // neither side can speak of rather than a member to leave out
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+    if (!sourcemeta::core::is_valid_utf8(entry.first) || (method == nullptr) ||
+        !method->is_string() ||
         request.defines("id", sourcemeta::core::MCP_HASH_ID) ||
         request.defines("jsonrpc", sourcemeta::core::MCP_HASH_JSONRPC)) {
       return false;

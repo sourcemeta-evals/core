@@ -163,6 +163,12 @@ auto mcp_make_audio_block(const MCPProtocolVersion version,
 auto mcp_make_embedded_resource(const MCPProtocolVersion version, JSON resource,
                                 const MCPResourceAnnotations &annotations)
     -> JSON {
+  // The contents are the object this is given, so a media type whose bytes no
+  // message can hold leaves them without that member, which is what the
+  // builders of those same contents do with the same bytes
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  internal::validation::drop_unreportable(resource, "mimeType",
+                                          sourcemeta::core::MCP_HASH_MIME_TYPE);
   internal::require(internal::valid_resource(version, resource, true, false),
                     "Invalid embedded resource");
   auto result{JSON::make_object()};
