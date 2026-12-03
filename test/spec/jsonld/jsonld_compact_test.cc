@@ -1650,6 +1650,111 @@ TEST(context_named_by_an_iri_is_carried_into_the_result) {
   EXPECT_EQ(result, expected);
 }
 
+TEST(a_property_scoped_remote_context_resolves_beside_its_document) {
+  // A relative reference inside a scoped context resolves against the base
+  // of the document that defined the scoped context, not against the base of
+  // the document being compacted (JSON-LD 1.1 API Section 4.1.2 step 5.2), as
+  // jsonld.js resolves it, so the nested context loads even with no caller
+  // base at all
+  const sourcemeta::core::JSONLDResolver resolver =
+      [](const sourcemeta::core::JSON::StringView identifier)
+      -> std::optional<sourcemeta::core::JSON> {
+    if (identifier == "http://example.com/ctx/outer.jsonld") {
+      return sourcemeta::core::parse_json(R"({
+        "@context": { "p": { "@id": "http://e/p", "@context": "nested.jsonld" } }
+      })");
+    }
+    if (identifier == "http://example.com/ctx/nested.jsonld") {
+      return sourcemeta::core::parse_json(
+          R"({ "@context": { "q": "http://e/q" } })");
+    }
+    return std::nullopt;
+  };
+
+  const auto input = sourcemeta::core::parse_json(R"([
+    { "http://e/p": [ { "http://e/q": [ { "@value": "v" } ] } ] }
+  ])");
+
+  const sourcemeta::core::JSON context{"http://example.com/ctx/outer.jsonld"};
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "p": { "q": "v" },
+    "@context": "http://example.com/ctx/outer.jsonld"
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context, "", resolver),
+            expected);
+}
+
+TEST(a_property_scoped_remote_context_ignores_the_caller_base) {
+  // As above, with the compaction invoked under an unrelated document base:
+  // the nested reference still resolves beside the context that defined it
+  // rather than against that base, as jsonld.js resolves it
+  const sourcemeta::core::JSONLDResolver resolver =
+      [](const sourcemeta::core::JSON::StringView identifier)
+      -> std::optional<sourcemeta::core::JSON> {
+    if (identifier == "http://example.com/ctx/outer.jsonld") {
+      return sourcemeta::core::parse_json(R"({
+        "@context": { "p": { "@id": "http://e/p", "@context": "nested.jsonld" } }
+      })");
+    }
+    if (identifier == "http://example.com/ctx/nested.jsonld") {
+      return sourcemeta::core::parse_json(
+          R"({ "@context": { "q": "http://e/q" } })");
+    }
+    return std::nullopt;
+  };
+
+  const auto input = sourcemeta::core::parse_json(R"([
+    { "http://e/p": [ { "http://e/q": [ { "@value": "v" } ] } ] }
+  ])");
+
+  const sourcemeta::core::JSON context{"http://example.com/ctx/outer.jsonld"};
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "p": { "q": "v" },
+    "@context": "http://example.com/ctx/outer.jsonld"
+  })");
+
+  EXPECT_EQ(
+      sourcemeta::core::jsonld_compact(
+          input, context, "http://other.example/dir/doc.jsonld", resolver),
+      expected);
+}
+
+TEST(a_type_scoped_remote_context_resolves_beside_its_document) {
+  // A type-scoped context takes the same treatment as a property-scoped one:
+  // its relative reference resolves against the base of the document that
+  // defined it (JSON-LD 1.1 API Section 4.1.2 step 5.2), as jsonld.js
+  // resolves it
+  const sourcemeta::core::JSONLDResolver resolver =
+      [](const sourcemeta::core::JSON::StringView identifier)
+      -> std::optional<sourcemeta::core::JSON> {
+    if (identifier == "http://example.com/ctx/typed.jsonld") {
+      return sourcemeta::core::parse_json(R"({
+        "@context": { "T": { "@id": "http://e/T", "@context": "nested.jsonld" } }
+      })");
+    }
+    if (identifier == "http://example.com/ctx/nested.jsonld") {
+      return sourcemeta::core::parse_json(
+          R"({ "@context": { "q": "http://e/q" } })");
+    }
+    return std::nullopt;
+  };
+
+  const auto input = sourcemeta::core::parse_json(R"([
+    { "@type": [ "http://e/T" ], "http://e/q": [ { "@value": "v" } ] }
+  ])");
+
+  const sourcemeta::core::JSON context{"http://example.com/ctx/typed.jsonld"};
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@type": "T",
+    "q": "v",
+    "@context": "http://example.com/ctx/typed.jsonld"
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context, "", resolver),
+            expected);
+}
+
 TEST(list_member_value_object_keeps_its_language_and_direction) {
   // A list member is compacted in its own right, so a value object standing
   // there has its own keywords compacted alongside its value (JSON-LD 1.1 API
@@ -3285,6 +3390,36 @@ TEST(an_id_map_member_whose_scope_hands_the_alias_to_a_property) {
 
   const auto expected = sourcemeta::core::parse_json(R"({
     "m": { "@none": { "@id": "http://example.com/n", "id": 42 } },
+    "@context": {
+      "id": "@id",
+      "m": { "@id": "http://example.com/m", "@container": "@id",
+             "@context": { "id": "http://example.com/q" } }
+    }
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
+}
+
+TEST(an_id_map_member_whose_scope_hands_the_alias_a_string_key) {
+  // As above with a string under the reassigned alias spelling: the entry
+  // holds a string, so the id map consumes it as the member's key while the
+  // member keeps its true identifier (JSON-LD 1.1 API Section 6.1.2), the
+  // outcome jsonld.js produces byte for byte
+  const auto input = sourcemeta::core::parse_json(R"([
+    { "http://example.com/m": [
+      { "@id": "http://example.com/n",
+        "http://example.com/q": [ { "@value": "x" } ] }
+    ] }
+  ])");
+
+  const auto context = sourcemeta::core::parse_json(R"({
+    "id": "@id",
+    "m": { "@id": "http://example.com/m", "@container": "@id",
+           "@context": { "id": "http://example.com/q" } }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "m": { "x": { "@id": "http://example.com/n" } },
     "@context": {
       "id": "@id",
       "m": { "@id": "http://example.com/m", "@container": "@id",

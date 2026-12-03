@@ -269,6 +269,11 @@ auto create_term_definition(ExpansionState &state,
         }
       } else if (active_context.vocabulary.has_value()) {
         definition.iri = active_context.vocabulary.value() + term;
+      } else {
+        // The step aborts as soon as no mapping can be derived, before the
+        // entries of the definition are weighed (JSON-LD 1.1 API Section
+        // 4.2.2 step 18), which jsonld.js likewise reports first
+        throw JSONLDError("Invalid IRI mapping", term_pointer);
       }
     } else {
       distinct_simple_term = true;
@@ -463,8 +468,8 @@ auto create_term_definition(ExpansionState &state,
       // The step reads "a colon (:) anywhere after the first character",
       // which a colon closing the term satisfies, so such a term derives its
       // mapping here with an empty suffix instead of falling through to the
-      // missing-mapping rejection below (JSON-LD 1.1 API Section 4.2.2 step
-      // 15)
+      // missing-mapping rejection closing this chain (JSON-LD 1.1 API Section
+      // 4.2.2 step 15)
       const auto colon{term.find(':')};
       const auto prefix{term.substr(0, colon)};
       const auto suffix{term.substr(colon + 1)};
@@ -500,6 +505,11 @@ auto create_term_definition(ExpansionState &state,
       }
     } else if (active_context.vocabulary.has_value()) {
       definition.iri = active_context.vocabulary.value() + term;
+    } else {
+      // As above, the missing mapping aborts before the container and the
+      // other entries of the definition are weighed (JSON-LD 1.1 API Section
+      // 4.2.2 step 18), which jsonld.js likewise reports first
+      throw JSONLDError("Invalid IRI mapping", term_pointer);
     }
 
     if (const auto *container_entry{
@@ -824,9 +834,12 @@ auto create_term_definition(ExpansionState &state,
     definition.prefix = true;
   }
 
-  if (!definition.reverse && !explicit_null_id && !definition.iri.has_value()) {
-    throw JSONLDError("Invalid IRI mapping", term_pointer);
-  }
+  // A term that derives no mapping aborted inside its derivation chain above,
+  // where the step reports it before the entries of the definition are weighed
+  // (JSON-LD 1.1 API Section 4.2.2 step 18), so only a reverse term, a term
+  // whose identifier is explicitly null, or a term holding a mapping arrives
+  // here
+  assert(definition.reverse || explicit_null_id || definition.iri.has_value());
 
   finalize_definition(state, active_context, defined, term, term_pointer,
                       previous, std::move(definition));
