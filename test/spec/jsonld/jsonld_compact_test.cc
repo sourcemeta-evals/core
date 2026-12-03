@@ -3862,3 +3862,40 @@ TEST(an_aliased_graph_entry_keeps_its_singleton_member_array) {
 
   EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
 }
+
+TEST(a_property_scoped_alias_spells_the_keywords_of_an_inner_list) {
+  // The scoped context of the property applies before the list it wraps is
+  // walked, so the keywords of a list object nested inside another spell
+  // themselves through the aliases that context defines, while the outer
+  // wrapper keeps the @list spelling the active context gives it
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "http://example.com/p": [
+        {
+          "@list": [
+            { "@list": [ { "@value": 1 } ], "@index": "k" }
+          ]
+        }
+      ]
+    }
+  ])");
+
+  const auto context = sourcemeta::core::parse_json(R"({
+    "p": {
+      "@id": "http://example.com/p",
+      "@context": { "l": "@list", "i": "@index" }
+    }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@context": {
+      "p": {
+        "@id": "http://example.com/p",
+        "@context": { "l": "@list", "i": "@index" }
+      }
+    },
+    "p": { "@list": [ { "l": [ 1 ], "i": "k" } ] }
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
+}

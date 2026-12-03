@@ -5097,3 +5097,45 @@ TEST(an_object_compact_iri_term_matching_its_prefix_from_the_same_context) {
   ])");
   EXPECT_EQ(result, expected);
 }
+
+TEST(a_scoped_import_reaching_a_second_document_applies_it) {
+  // A scoped context may import another document outright, and a chain that
+  // ends is no cycle, so the terms the second document defines apply to the
+  // values of the term that imported them
+  const sourcemeta::core::JSONLDResolver resolver =
+      [](const sourcemeta::core::JSON::StringView identifier)
+      -> std::optional<sourcemeta::core::JSON> {
+    if (identifier == "https://example.com/outer") {
+      return sourcemeta::core::parse_json(R"({
+        "@context": {
+          "term": {
+            "@id": "http://example.com/term",
+            "@context": { "@import": "https://example.com/inner" }
+          }
+        }
+      })");
+    }
+
+    if (identifier == "https://example.com/inner") {
+      return sourcemeta::core::parse_json(
+          R"({ "@context": { "other": "http://example.com/other" } })");
+    }
+
+    return std::nullopt;
+  };
+
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "@import": "https://example.com/outer" },
+    "term": { "other": "v" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "http://example.com/term": [
+        { "http://example.com/other": [ { "@value": "v" } ] }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_expand(input, "", resolver), expected);
+}

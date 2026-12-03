@@ -73,9 +73,10 @@ auto generate_node_map(BlankNodeState &state, JSON &node_map,
     return;
   }
 
-  if (!node_map.defines(active_graph)) {
-    node_map.assign_assume_new(JSON::String{active_graph}, JSON::make_object());
-  }
+  // The entry point registers the default graph and the @graph branch below
+  // registers a named graph before recursing into its members, so the graph
+  // a node lands in always exists by the time the node is processed
+  assert(node_map.defines(active_graph));
 
   // The algorithm consumes entries of element, so work on a mutable copy.
   JSON working{element};
@@ -226,6 +227,13 @@ auto generate_node_map(BlankNodeState &state, JSON &node_map,
   }
 
   if (working.defines(KEYWORD_GRAPH, KEYWORD_GRAPH_HASH)) {
+    // The graph is registered before recursing so that a graph whose @graph
+    // entry holds no node still exists, the way jsonld.js keeps it, rather
+    // than the recursion into an empty array registering nothing
+    if (!node_map.defines(identifier.value())) {
+      node_map.assign_assume_new(JSON::String{identifier.value()},
+                                 JSON::make_object());
+    }
     generate_node_map(state, node_map,
                       working.at(KEYWORD_GRAPH, KEYWORD_GRAPH_HASH),
                       identifier.value(), nullptr, std::nullopt, nullptr);

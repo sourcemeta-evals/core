@@ -327,6 +327,29 @@ auto process_context(ExpansionState &state, ActiveContext &active_context,
       }
 
       const auto &reference{resolved.value()};
+      // An import meeting a reference that is already loading, as a remote
+      // context or as another import, closes a cycle however the chain
+      // reached it, so unlike a context reached by reference (JSON-LD 1.1
+      // API Section 4.1.2 step 5.2.2) no rule spares it while a scoped
+      // context is being validated, and jsonld.js refuses it the same way
+      // it refuses a chain past the loading limit
+      bool already_loaded{false};
+      for (const auto &loaded : state.remote_context_chain) {
+        if (loaded == reference) {
+          already_loaded = true;
+          break;
+        }
+      }
+      for (const auto &loaded : state.import_reference_chain) {
+        if (loaded == reference) {
+          already_loaded = true;
+          break;
+        }
+      }
+      if (already_loaded || state.import_reference_chain.size() >=
+                                ExpansionState::MAXIMUM_REMOTE_CONTEXTS) {
+        throw JSONLDError("Context overflow", location, {KEYWORD_IMPORT});
+      }
       assert(state.resolver != nullptr);
       if (!*state.resolver) {
         throw JSONLDError("Loading remote context failed", location,
@@ -365,6 +388,9 @@ auto process_context(ExpansionState &state, ActiveContext &active_context,
       }
       const ForeignContextScope origin{state, std::move(import_location),
                                        &context};
+      // The reference joins the chain of what is importing so that a scoped
+      // context validated along the way meets it there and stops the cycle
+      const RemoteContextScope chain{state.import_reference_chain, reference};
       try {
         process_context(state, active_context, merged, location, propagate);
       } catch (const JSONLDError &error) {
