@@ -2398,6 +2398,37 @@ TEST(a_named_graph_holding_one_node_collapses_and_keeps_its_name) {
   EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
 }
 
+TEST(an_aliased_graph_entry_keeps_its_singleton_member_array) {
+  // A top-level @graph entry always compacts to an array of its members, and
+  // spelling the keyword through an alias changes the key alone, not the
+  // array shape of a lone member ("If the term definition for item active
+  // property does not include @container: @set... add compacted item to...
+  // as an array", JSON-LD 1.1 API Section 6.1.2)
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/g",
+      "@graph": [
+        {
+          "@id": "http://example.com/n",
+          "http://example.com/q": [ { "@value": "v" } ]
+        }
+      ]
+    }
+  ])");
+
+  const auto context = sourcemeta::core::parse_json(R"({
+    "g": "@graph"
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@id": "http://example.com/g",
+    "g": [ { "@id": "http://example.com/n", "http://example.com/q": "v" } ],
+    "@context": { "g": "@graph" }
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
+}
+
 TEST(a_typed_value_matching_the_term_type_drops_its_type) {
   // A term coercing a type carries it, so a value object stating that very
   // type need not state it again (Section 6.1.2)
@@ -4263,4 +4294,109 @@ TEST(a_legacy_reverse_alias_collision_joins_the_map) {
   EXPECT_EQ(sourcemeta::core::jsonld_compact(
                 input, context, "", {}, sourcemeta::core::JSONLDVersion::V1_0),
             expected);
+}
+
+TEST(a_multivalued_reverse_property_stands_whole_on_a_free_name) {
+  // A promoted reverse array whose term collides with nothing lands under its
+  // name as the array it already is (JSON-LD 1.1 API Section 6.1.2)
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/a",
+      "@reverse": {
+        "http://example.com/q": [
+          { "@id": "http://example.com/b" },
+          { "@id": "http://example.com/c" }
+        ]
+      }
+    }
+  ])");
+
+  const auto context = sourcemeta::core::parse_json(R"({
+    "child": { "@reverse": "http://example.com/q" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@id": "http://example.com/a",
+    "child": [
+      { "@id": "http://example.com/b" },
+      { "@id": "http://example.com/c" }
+    ],
+    "@context": {
+      "child": { "@reverse": "http://example.com/q" }
+    }
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
+}
+
+TEST(a_multivalued_reverse_property_joins_its_empty_namesake_one_by_one) {
+  // A reverse term spelled as the very IRI of another property makes both
+  // compact onto one name, and the members of the promoted reverse array join
+  // what already stands there one by one rather than nesting ("use add value
+  // to add value to the property entry in result using true for as array",
+  // JSON-LD 1.1 API Section 6.1.2)
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/a",
+      "http://example.com/p": [],
+      "@reverse": {
+        "http://example.com/q": [
+          { "@id": "http://example.com/b" },
+          { "@id": "http://example.com/c" }
+        ]
+      }
+    }
+  ])");
+
+  const auto context = sourcemeta::core::parse_json(R"({
+    "http://example.com/p": { "@reverse": "http://example.com/q" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@id": "http://example.com/a",
+    "http://example.com/p": [
+      { "@id": "http://example.com/b" },
+      { "@id": "http://example.com/c" }
+    ],
+    "@context": {
+      "http://example.com/p": { "@reverse": "http://example.com/q" }
+    }
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
+}
+
+TEST(an_empty_property_joins_its_promoted_reverse_namesake_without_nesting) {
+  // The same name collision with the entries the other way around: the
+  // reverse array lands first and the empty property joins it, leaving one
+  // flat array either way (JSON-LD 1.1 API Section 6.1.2)
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/a",
+      "@reverse": {
+        "http://example.com/q": [
+          { "@id": "http://example.com/b" },
+          { "@id": "http://example.com/c" }
+        ]
+      },
+      "http://example.com/p": []
+    }
+  ])");
+
+  const auto context = sourcemeta::core::parse_json(R"({
+    "http://example.com/p": { "@reverse": "http://example.com/q" }
+  })");
+
+  const auto expected = sourcemeta::core::parse_json(R"({
+    "@id": "http://example.com/a",
+    "http://example.com/p": [
+      { "@id": "http://example.com/b" },
+      { "@id": "http://example.com/c" }
+    ],
+    "@context": {
+      "http://example.com/p": { "@reverse": "http://example.com/q" }
+    }
+  })");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_compact(input, context), expected);
 }
