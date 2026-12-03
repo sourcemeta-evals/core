@@ -161,6 +161,11 @@ auto compact(ExpansionState &state, const ActiveContext &active_context,
   JSON scoped_inverse{base_inverse};
   bool scoped_changed{false};
   if (scoped_definition != nullptr && scoped_definition->context.has_value()) {
+    // A scoped context resolves its relative references against the base of
+    // the context that defined it, not against the document base, just as
+    // expansion applies the stored origin through the same scope guard
+    const ContextBaseScope context_origin{state,
+                                          scoped_definition->context_base};
     // A property-scoped context may legally override protected terms.
     const bool saved_override{state.protected_override};
     const bool saved_context_protected{state.context_protected};
@@ -231,6 +236,10 @@ auto compact(ExpansionState &state, const ActiveContext &active_context,
       const auto iterator{context.terms.find(type)};
       if (iterator != context.terms.cend() &&
           iterator->second.context.has_value()) {
+        // As with the property-scoped context above, relative references
+        // resolve against the defining context's base
+        const ContextBaseScope context_origin{state,
+                                              iterator->second.context_base};
         process_context(state, typed, iterator->second.context.value(),
                         EMPTY_WEAK_POINTER, false);
         typed_changed = true;

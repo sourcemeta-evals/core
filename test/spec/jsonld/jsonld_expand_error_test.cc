@@ -338,6 +338,20 @@ TEST(invalid_container_mapping) {
                              "/@context/a/@container");
 }
 
+TEST(a_term_without_a_mapping_is_refused_before_its_container) {
+  // A term that derives no IRI mapping aborts at the mapping step, before the
+  // container entry is weighed (JSON-LD 1.1 API Section 4.2.2 step 18), so
+  // the missing mapping is reported rather than the broken container, the
+  // precedence jsonld.js keeps
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "p": { "@container": false } },
+    "p": "x"
+  })");
+
+  EXPECT_JSONLD_EXPAND_ERROR(sourcemeta::core::jsonld_expand(input),
+                             "Invalid IRI mapping", "/@context/p");
+}
+
 TEST(container_mapping_that_is_neither_an_array_nor_a_string) {
   const auto input = sourcemeta::core::parse_json(R"({
     "@context": { "a": { "@id": "http://example.com/a", "@container": 1 } }
