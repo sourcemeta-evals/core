@@ -99,14 +99,16 @@ namespace {
 // descriptor passing through a list builder is held to, so building one
 // directly is held to them as well rather than slipping past. The payload is
 // the whole point of the entry and a JSON-RPC message must be UTF-8, so bytes
-// no message can hold leave the entry with nothing to carry
+// no message can hold leave the entry with nothing to carry. A media type the
+// entry goes out without is not asked for a format, since the one thing left
+// to say about a member nothing reports is nothing
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
 auto require_resource_contents(const JSON::StringView uri,
                                const JSON::StringView mime_type,
                                const JSON::StringView payload) -> void {
   internal::require(
       sourcemeta::core::URI::is_uri(uri) &&
-          (mime_type.empty() ||
+          (!internal::validation::reportable(mime_type) ||
            sourcemeta::core::http_parse_media_type(mime_type).has_value()) &&
           sourcemeta::core::is_valid_utf8(payload),
       "Invalid resource contents");

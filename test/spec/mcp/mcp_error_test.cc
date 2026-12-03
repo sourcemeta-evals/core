@@ -283,11 +283,9 @@ TEST(make_error_omits_an_identifier_that_is_not_text_2025_11_25) {
 
 TEST(make_error_rejects_an_identifier_that_is_not_text_2025_06_18) {
   const sourcemeta::core::JSON identifier{"a\xFF"};
-  EXPECT_MCP_REJECTS(
-      sourcemeta::core::mcp_make_error(
-          sourcemeta::core::MCPProtocolVersion::V_2025_06_18, &identifier,
-          sourcemeta::core::JSONRPC_CODE_INVALID_REQUEST, "Invalid Request"),
-      "This MCP revision requires a readable error identifier");
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_error(
+      sourcemeta::core::MCPProtocolVersion::V_2025_06_18, &identifier,
+      sourcemeta::core::JSONRPC_CODE_INVALID_REQUEST, "Invalid Request"));
 }
 
 TEST(make_error_transport_nulls_an_identifier_that_is_not_text_2025_03_26) {

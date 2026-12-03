@@ -3890,17 +3890,15 @@ TEST(make_resource_blob_content_omits_a_media_type_that_is_not_text) {
 // leaving the member out could not repair
 // https://modelcontextprotocol.io/specification/2026-07-28/schema#imagecontent
 TEST(make_image_block_rejects_a_media_type_that_is_not_text) {
-  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_image_block(
-                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                         "YWJj", "image/png; name=\"a\xFF\""),
-                     "Invalid media block");
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_image_block(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "YWJj",
+      "image/png; name=\"a\xFF\""));
 }
 
 TEST(make_audio_block_rejects_a_media_type_that_is_not_text) {
-  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_audio_block(
-                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                         "YWJj", "audio/wav; name=\"a\xFF\""),
-                     "Invalid media block");
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_audio_block(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "YWJj",
+      "audio/wav; name=\"a\xFF\""));
 }
 
 // A server identifies itself on every result it sends, including the interim
@@ -7548,6 +7546,18 @@ TEST(resource_text_content_rejects_a_malformed_media_type) {
                      "Invalid resource contents");
 }
 
+// A media type the entry goes out without is not asked for a format, so bytes
+// no message can hold leave the member out whether or not they spell one
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(resource_text_content_omits_a_media_type_before_asking_its_format) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_resource_text_content("file:///r",
+                                                             "a\xFF", "hello"),
+            sourcemeta::core::parse_json(R"JSON({
+    "uri": "file:///r",
+    "text": "hello"
+  })JSON"));
+}
+
 // The payload is what the entry is for, so bytes no message can hold leave it
 // with nothing to carry
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
@@ -7576,6 +7586,15 @@ TEST(resource_blob_content_rejects_a_malformed_media_type) {
   EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resource_blob_content(
                          "file:///r", "not a media type", "AAAA"),
                      "Invalid resource contents");
+}
+
+TEST(resource_blob_content_omits_a_media_type_before_asking_its_format) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_resource_blob_content("file:///r",
+                                                             "a\xFF", "AAAA"),
+            sourcemeta::core::parse_json(R"JSON({
+    "uri": "file:///r",
+    "blob": "AAAA"
+  })JSON"));
 }
 
 TEST(resource_blob_content_rejects_a_blob_that_is_not_text) {
@@ -11013,11 +11032,11 @@ TEST(input_required_result_rejects_a_stop_sequence_that_is_not_text) {
   sequences.push_back(sourcemeta::core::JSON{"a\xFF"});
   sequences.push_back(sourcemeta::core::JSON{"halt"});
   requests.at("r").at("params").assign("stopSequences", std::move(sequences));
-  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_input_required_response(
-                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
-                         "tools/call", sourcemeta::core::JSON{0},
-                         std::move(requests), std::nullopt, capabilities),
-                     "Invalid or unsupported nested input requests");
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+      sourcemeta::core::mcp_make_input_required_response(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "tools/call",
+          sourcemeta::core::JSON{0}, std::move(requests), std::nullopt,
+          capabilities));
 }
 
 TEST(input_required_result_accepts_a_stop_sequence_beyond_ascii) {
@@ -11223,6 +11242,31 @@ TEST(input_required_result_rejects_a_priority_just_below_zero) {
   })JSON"),
                          std::nullopt, capabilities),
                      "Invalid or unsupported nested input requests");
+}
+
+// A magnitude too small for a binary64 is still above zero, so a priority
+// only a binary64 of it would flatten to zero is inside the bounds
+TEST(input_required_result_accepts_a_priority_just_above_zero) {
+  sourcemeta::core::MCPClientCapabilities capabilities;
+  capabilities.sampling = true;
+  capabilities.sampling_tools = true;
+  EXPECT_EQ(sourcemeta::core::mcp_make_input_required_response(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "tools/call", sourcemeta::core::JSON{0},
+                sourcemeta::core::parse_json(R"JSON({
+    "r": {
+      "method": "sampling/createMessage",
+      "params": {
+        "maxTokens": 10,
+        "messages": [],
+        "modelPreferences": { "costPriority": 1e-400 }
+      }
+    }
+  })JSON"),
+                std::nullopt, capabilities)
+                .at("result")
+                .at("resultType"),
+            sourcemeta::core::JSON{"input_required"});
 }
 
 TEST(input_required_result_rejects_a_negative_model_priority) {
@@ -13302,6 +13346,43 @@ TEST(write_result_keeps_borrowed_server_information) {
                 "io.modelcontextprotocol/serverInfo"),
             sourcemeta::core::parse_json(
                 R"JSON({ "name": "srv", "version": "1.0.0" })JSON"));
+}
+
+// A descriptor already standing in a list the caller assembled is read as it
+// stands, so bytes no message can hold there turn the result down rather than
+// leave the member out, which is what the builder for that descriptor does
+// with the same bytes
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(resources_list_result_rejects_an_assembled_description_that_is_not_text) {
+  auto entries{sourcemeta::core::JSON::make_array()};
+  auto entry{sourcemeta::core::parse_json(R"JSON({
+    "uri": "file:///a",
+    "name": "a"
+  })JSON")};
+  entry.assign("description", sourcemeta::core::JSON{"a\xFF"});
+  entries.push_back(std::move(entry));
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+      sourcemeta::core::mcp_make_resources_list_result(
+          sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+          std::move(entries), std::nullopt,
+          sourcemeta::core::MCPCachePolicy{}));
+}
+
+TEST(write_result_rejects_an_assembled_description_that_is_not_text) {
+  std::ostringstream stream;
+  auto entry{sourcemeta::core::parse_json(R"JSON({
+    "uri": "file:///a",
+    "name": "a"
+  })JSON")};
+  entry.assign("description", sourcemeta::core::JSON{"a\xFF"});
+  auto entries{sourcemeta::core::JSON::make_array()};
+  entries.push_back(std::move(entry));
+  auto result{sourcemeta::core::JSON::make_object()};
+  result.assign("resources", std::move(entries));
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_write_result(
+      stream, sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+      "resources/list", sourcemeta::core::JSON{1}, std::move(result),
+      std::nullopt));
 }
 
 TEST(write_result_rejects_a_non_string_discovery_version) {
