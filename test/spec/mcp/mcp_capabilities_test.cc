@@ -382,6 +382,37 @@ TEST(
       expected);
 }
 
+// A capability the revision does not define holds whatever a caller put there,
+// so the snapshot a round trip keeps goes back out as it came in
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/index#capabilities
+TEST(serialize_client_capabilities_keeps_a_sampling_setting_that_is_not_text) {
+  auto custom{sourcemeta::core::JSON::make_object()};
+  custom.assign("setting", sourcemeta::core::JSON{"a\xFF"});
+  auto sampling{sourcemeta::core::JSON::make_object()};
+  sampling.assign("custom", std::move(custom));
+  auto source{sourcemeta::core::JSON::make_object()};
+  source.assign("sampling", std::move(sampling));
+  const auto capabilities{sourcemeta::core::mcp_parse_client_capabilities(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, source)};
+  EXPECT_EQ(
+      sourcemeta::core::mcp_serialize_client_capabilities(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, capabilities),
+      source);
+}
+
+TEST(serialize_server_capabilities_keeps_a_tools_setting_that_is_not_text) {
+  auto tools{sourcemeta::core::JSON::make_object()};
+  tools.assign("custom", sourcemeta::core::JSON{"a\xFF"});
+  auto source{sourcemeta::core::JSON::make_object()};
+  source.assign("tools", std::move(tools));
+  const auto capabilities{sourcemeta::core::mcp_parse_server_capabilities(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, source)};
+  EXPECT_EQ(
+      sourcemeta::core::mcp_serialize_server_capabilities(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, capabilities),
+      source);
+}
+
 TEST(serialize_client_capabilities_preserves_opaque_roots_settings) {
   auto capabilities{sourcemeta::core::mcp_parse_client_capabilities(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25,

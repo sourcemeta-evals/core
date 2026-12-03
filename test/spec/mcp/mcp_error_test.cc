@@ -1311,6 +1311,23 @@ TEST(make_error_missing_required_capability_builder) {
   })JSON"));
 }
 
+// The capabilities an error names are the caller's to describe, so a setting
+// the revision does not define reaches the response as it arrived
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/index#capabilities
+TEST(make_error_missing_required_capability_keeps_a_setting_not_text) {
+  const sourcemeta::core::JSON identifier{"x"};
+  auto custom{sourcemeta::core::JSON::make_object()};
+  custom.assign("setting", sourcemeta::core::JSON{"a\xFF"});
+  auto sampling{sourcemeta::core::JSON::make_object()};
+  sampling.assign("custom", std::move(custom));
+  auto required{sourcemeta::core::JSON::make_object()};
+  required.assign("sampling", std::move(sampling));
+  const auto error{sourcemeta::core::mcp_make_error_missing_required_capability(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier, required,
+      "Sampling is required")};
+  EXPECT_EQ(error.at("error").at("data").at("requiredCapabilities"), required);
+}
+
 TEST(make_error_missing_required_capability_builder_rejects_2025_11_25) {
   const sourcemeta::core::JSON identifier{1};
   EXPECT_MCP_REJECTS(

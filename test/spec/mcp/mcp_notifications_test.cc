@@ -864,6 +864,27 @@ TEST(make_notification_server_cancellation_names_its_subscription) {
   })JSON"));
 }
 
+// A reason leaving the parameters shifts what they hold, so the request a
+// subscription is weighed against is the one that stayed
+TEST(make_notification_server_cancellation_omits_a_reason_standing_first) {
+  auto parameters{sourcemeta::core::JSON::make_object()};
+  parameters.assign("reason", sourcemeta::core::JSON{"a\xFF"});
+  parameters.assign("requestId", sourcemeta::core::JSON{"listen"});
+  parameters.assign("_meta", sourcemeta::core::JSON::make_object());
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
+                "notifications/cancelled", std::move(parameters),
+                sourcemeta::core::JSON{"listen"}),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/cancelled",
+    "params": {
+      "requestId": "listen",
+      "_meta": { "io.modelcontextprotocol/subscriptionId": "listen" }
+    }
+  })JSON"));
+}
+
 TEST(make_notification_server_cancellation_rejects_other_subscription) {
   EXPECT_MCP_REJECTS(
       sourcemeta::core::mcp_make_notification(

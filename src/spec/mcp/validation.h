@@ -973,10 +973,19 @@ inline auto valid_resource(const MCPProtocolVersion version, const JSON &value,
     return false;
   }
   if (contents) {
-    return validation::string_field(value, "text",
-                                    sourcemeta::core::MCP_HASH_TEXT, true) ||
-           validation::string_field(value, "blob",
-                                    sourcemeta::core::MCP_HASH_BLOB, true);
+    // Contents hold what they carry in one of two members and a message
+    // carries whichever of them is there, so bytes it cannot hold in either
+    // leave an entry no response reports, while which of the two a caller
+    // gives stays its own choice
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+    if (!validation::string_field(value, "text",
+                                  sourcemeta::core::MCP_HASH_TEXT) ||
+        !validation::string_field(value, "blob",
+                                  sourcemeta::core::MCP_HASH_BLOB)) {
+      return false;
+    }
+    return value.defines("text", sourcemeta::core::MCP_HASH_TEXT) ||
+           value.defines("blob", sourcemeta::core::MCP_HASH_BLOB);
   }
   const auto *size{
       validation::field(value, "size", sourcemeta::core::MCP_HASH_SIZE)};

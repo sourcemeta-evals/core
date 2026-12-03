@@ -2765,6 +2765,26 @@ TEST(initialize_invalid_identifier) {
                      "This MCP revision requires a readable error identifier");
 }
 
+// An initialization reply that has to report an error names the request it
+// answers, so bytes no message can hold there turn the reply down rather than
+// leaving it naming no request at all
+TEST(initialize_rejects_an_identifier_that_is_not_text) {
+  const std::array<sourcemeta::core::JSON::StringView, 1> only{{"2025-06-18"}};
+  auto init{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "initialize",
+    "params": {
+      "protocolVersion": "unknown",
+      "capabilities": {},
+      "clientInfo": { "name": "client", "version": "1" }
+    }
+  })JSON")};
+  init.assign("id", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_initialize_response(
+                         init, {}, {.name = "server", .version = "1"}, only),
+                     "This MCP revision requires a readable error identifier");
+}
+
 TEST(initialize_rejects_modern_only_support) {
   const auto init{sourcemeta::core::parse_json(
       R"JSON({
@@ -3610,6 +3630,43 @@ TEST(input_required_result_with_a_sampling_request) {
             sourcemeta::core::JSON{"input_required"});
 }
 
+// What a tool's schema says inside a request is the caller's to shape, so
+// bytes no message can hold there leave the request as it arrived
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#tool
+TEST(input_required_result_keeps_a_sampling_schema_no_message_holds) {
+  sourcemeta::core::MCPClientCapabilities capabilities;
+  capabilities.sampling = true;
+  capabilities.sampling_tools = true;
+  auto requests{sourcemeta::core::parse_json(R"JSON({
+    "r": {
+      "method": "sampling/createMessage",
+      "params": {
+        "maxTokens": 1,
+        "messages": [],
+        "tools": [
+          {
+            "name": "tool",
+            "inputSchema": { "type": "object" }
+          }
+        ]
+      }
+    }
+  })JSON")};
+  requests.at("r")
+      .at("params")
+      .at("tools")
+      .at(0)
+      .at("inputSchema")
+      .assign("title", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_EQ(sourcemeta::core::mcp_make_input_required_response(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "tools/call", sourcemeta::core::JSON{0}, requests, std::nullopt,
+                capabilities)
+                .at("result")
+                .at("inputRequests"),
+            requests);
+}
+
 TEST(input_required_result_rejects_non_object_roots_parameters) {
   sourcemeta::core::MCPClientCapabilities capabilities;
   capabilities.roots = true;
@@ -3985,6 +4042,74 @@ TEST(resources_read_result_rejects_an_assembled_media_type_that_is_not_text) {
       sourcemeta::core::mcp_make_resources_read_result(
           sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
           std::move(contents), {}));
+}
+
+// Either payload a reader is handed is content the message carries, so bytes
+// no message can hold in one of them leave an entry no response reports,
+// however sound the other one is
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(resources_read_result_rejects_a_blob_that_is_not_text_with_a_text) {
+  auto entry{sourcemeta::core::parse_json(R"JSON({
+    "uri": "file:///a",
+    "text": "Hello"
+  })JSON")};
+  entry.assign("blob", sourcemeta::core::JSON{"a\xFF"});
+  auto contents{sourcemeta::core::JSON::make_array()};
+  contents.push_back(std::move(entry));
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resources_read_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         std::move(contents), {}),
+                     "Invalid MCP resource contents entry");
+}
+
+TEST(resources_read_result_rejects_a_text_that_is_not_text_with_a_blob) {
+  auto entry{sourcemeta::core::parse_json(R"JSON({
+    "uri": "file:///a",
+    "blob": "AAAA"
+  })JSON")};
+  entry.assign("text", sourcemeta::core::JSON{"a\xFF"});
+  auto contents{sourcemeta::core::JSON::make_array()};
+  contents.push_back(std::move(entry));
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resources_read_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         std::move(contents), {}),
+                     "Invalid MCP resource contents entry");
+}
+
+TEST(resources_read_result_keeps_a_text_and_a_blob_a_message_holds) {
+  const auto result{sourcemeta::core::mcp_make_resources_read_result(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+      sourcemeta::core::parse_json(R"JSON([
+    {
+      "uri": "file:///a",
+      "text": "Hello",
+      "blob": "AAAA"
+    }
+  ])JSON"),
+      {})};
+  EXPECT_TRUE(result.at("contents").at(0).defines("text"));
+  EXPECT_TRUE(result.at("contents").at(0).defines("blob"));
+}
+
+// A precomputed entry is held to the same terms, so those bytes stop the
+// write rather than reaching the stream
+TEST(write_result_rejects_a_blob_that_is_not_text_with_a_text) {
+  auto entry{sourcemeta::core::parse_json(R"JSON({
+    "uri": "file:///a",
+    "text": "Hello"
+  })JSON")};
+  entry.assign("blob", sourcemeta::core::JSON{"a\xFF"});
+  auto contents{sourcemeta::core::JSON::make_array()};
+  contents.push_back(std::move(entry));
+  auto result{sourcemeta::core::JSON::make_object()};
+  result.assign("contents", std::move(contents));
+  std::ostringstream stream;
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_write_result(
+                         stream,
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         "resources/read", sourcemeta::core::JSON{1},
+                         std::move(result), sourcemeta::core::MCPCachePolicy{}),
+                     "Invalid precomputed MCP result entry");
 }
 
 // A media block says what its data is, so a media type carrying bytes no

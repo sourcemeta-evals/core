@@ -2454,6 +2454,74 @@ TEST(make_parameter_headers_rejects_non_object_arguments) {
       "Tool arguments must be an object");
 }
 
+// A header value travels as text, which the module already holds it to, so a
+// mirrored argument carrying bytes no header can hold turns the build down
+// rather than dropping a header the server is told to expect
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#server-behavior-for-custom-headers
+TEST(make_parameter_headers_rejects_an_argument_that_is_not_text) {
+  const std::array<sourcemeta::core::MCPHeaderParameter, 1> descriptors{
+      {{.name = "Value",
+        .path = {"value"},
+        .type = sourcemeta::core::JSON::Type::String}}};
+  auto arguments{sourcemeta::core::JSON::make_object()};
+  arguments.assign("value", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_parameter_headers(descriptors, arguments),
+      "MCP header values must be UTF-8");
+}
+
+TEST(make_parameter_headers_rejects_a_nested_argument_that_is_not_text) {
+  const std::array<sourcemeta::core::MCPHeaderParameter, 1> descriptors{
+      {{.name = "Value",
+        .path = {"outer", "value"},
+        .type = sourcemeta::core::JSON::Type::String}}};
+  auto inner{sourcemeta::core::JSON::make_object()};
+  inner.assign("value", sourcemeta::core::JSON{"a\xFF"});
+  auto arguments{sourcemeta::core::JSON::make_object()};
+  arguments.assign("outer", std::move(inner));
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_parameter_headers(descriptors, arguments),
+      "MCP header values must be UTF-8");
+}
+
+// The type a descriptor names is asked of the value that is there, so bytes no
+// header can hold do not excuse an argument from it
+TEST(make_parameter_headers_rejects_a_string_where_a_number_is_named) {
+  const std::array<sourcemeta::core::MCPHeaderParameter, 1> descriptors{
+      {{.name = "Count",
+        .path = {"number"},
+        .type = sourcemeta::core::JSON::Type::Integer}}};
+  auto arguments{sourcemeta::core::JSON::make_object()};
+  arguments.assign("number", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_parameter_headers(descriptors, arguments),
+      "Invalid mirrored argument type or unsafe integer");
+}
+
+TEST(validate_parameter_headers_reports_a_string_where_a_number_is_named) {
+  const std::array<sourcemeta::core::MCPHeaderParameter, 1> descriptors{
+      {{.name = "Count",
+        .path = {"number"},
+        .type = sourcemeta::core::JSON::Type::Integer}}};
+  auto arguments{sourcemeta::core::JSON::make_object()};
+  arguments.assign("number", sourcemeta::core::JSON{"a\xFF"});
+  const std::vector<std::pair<sourcemeta::core::JSON::StringView,
+                              sourcemeta::core::JSON::StringView>>
+      headers{};
+  EXPECT_EQ(sourcemeta::core::mcp_validate_parameter_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                sourcemeta::core::JSON{0}, descriptors, arguments, headers)
+                .value(),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 0,
+    "error": {
+      "code": -32602,
+      "message": "Invalid mirrored argument"
+    }
+  })JSON"));
+}
+
 TEST(parameter_header_builder_rejects_empty_path) {
   const std::array<sourcemeta::core::MCPHeaderParameter, 1> descriptors{
       {{.name = "Value",
