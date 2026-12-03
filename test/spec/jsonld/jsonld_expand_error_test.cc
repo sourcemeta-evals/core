@@ -3837,3 +3837,141 @@ TEST(type_mapping_with_a_digit_opened_scheme) {
   EXPECT_JSONLD_EXPAND_ERROR(sourcemeta::core::jsonld_expand(input),
                              "Invalid type mapping", "/@context/p/@type");
 }
+
+TEST(context_overflow_on_a_self_importing_scoped_context) {
+  // The imported document defines a term whose scoped context imports that
+  // same document, so validating the term definition meets a reference that
+  // is already loading. A context reached by reference is skipped in that
+  // position (JSON-LD 1.1 API Section 4.1.2 step 5.2.2), but no rule spares
+  // an import, and jsonld.js refuses the cycle as an invalid scoped context
+  const sourcemeta::core::JSONLDResolver resolver =
+      [](const sourcemeta::core::JSON::StringView identifier)
+      -> std::optional<sourcemeta::core::JSON> {
+    if (identifier == "https://example.com/self") {
+      return sourcemeta::core::parse_json(R"({
+        "@context": {
+          "term": {
+            "@id": "http://example.com/term",
+            "@context": { "@import": "https://example.com/self" }
+          }
+        }
+      })");
+    }
+
+    return std::nullopt;
+  };
+
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "@import": "https://example.com/self" },
+    "term": "v"
+  })");
+
+  EXPECT_JSONLD_EXPAND_ERROR(
+      sourcemeta::core::jsonld_expand(input, "", resolver),
+      "Invalid scoped context", "/@context/@import");
+}
+
+TEST(context_overflow_on_mutually_importing_scoped_contexts) {
+  // Two documents reach each other through the scoped contexts of the terms
+  // they define, so the cycle only closes one document further than the one
+  // above, and jsonld.js refuses it the same way
+  const sourcemeta::core::JSONLDResolver resolver =
+      [](const sourcemeta::core::JSON::StringView identifier)
+      -> std::optional<sourcemeta::core::JSON> {
+    if (identifier == "https://example.com/first") {
+      return sourcemeta::core::parse_json(R"({
+        "@context": {
+          "term": {
+            "@id": "http://example.com/term",
+            "@context": { "@import": "https://example.com/second" }
+          }
+        }
+      })");
+    }
+
+    if (identifier == "https://example.com/second") {
+      return sourcemeta::core::parse_json(R"({
+        "@context": {
+          "other": {
+            "@id": "http://example.com/other",
+            "@context": { "@import": "https://example.com/first" }
+          }
+        }
+      })");
+    }
+
+    return std::nullopt;
+  };
+
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "@import": "https://example.com/first" },
+    "term": "v"
+  })");
+
+  EXPECT_JSONLD_EXPAND_ERROR(
+      sourcemeta::core::jsonld_expand(input, "", resolver),
+      "Invalid scoped context", "/@context/@import");
+}
+
+TEST(context_overflow_on_a_chain_of_distinct_scoped_imports) {
+  // Every document hands a fresh reference over, so no reference repeats and
+  // only the limit on how many remote contexts may load stops the chain
+  const sourcemeta::core::JSONLDResolver resolver =
+      [](const sourcemeta::core::JSON::StringView identifier)
+      -> std::optional<sourcemeta::core::JSON> {
+    auto next{sourcemeta::core::JSON::String{identifier}};
+    next += "x";
+    auto document{sourcemeta::core::parse_json(R"({
+      "@context": {
+        "term": { "@id": "http://example.com/term", "@context": {} }
+      }
+    })")};
+    document.at("@context")
+        .at("term")
+        .at("@context")
+        .assign("@import", sourcemeta::core::JSON{std::move(next)});
+    return document;
+  };
+
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": { "@import": "https://example.com/chain" },
+    "term": "v"
+  })");
+
+  EXPECT_JSONLD_EXPAND_ERROR(
+      sourcemeta::core::jsonld_expand(input, "", resolver),
+      "Invalid scoped context", "/@context/@import");
+}
+
+TEST(context_overflow_on_a_scoped_import_of_the_loading_reference) {
+  // The remote context defines a term whose scoped context imports the very
+  // reference that is loading it. A scoped context naming that reference
+  // outright is skipped while it is validated (JSON-LD 1.1 API Section 4.1.2
+  // step 5.2.2), but an import of it closes the same cycle, and jsonld.js
+  // refuses it as an invalid scoped context
+  const sourcemeta::core::JSONLDResolver resolver =
+      [](const sourcemeta::core::JSON::StringView identifier)
+      -> std::optional<sourcemeta::core::JSON> {
+    if (identifier == "https://example.com/loading") {
+      return sourcemeta::core::parse_json(R"({
+        "@context": {
+          "term": {
+            "@id": "http://example.com/term",
+            "@context": { "@import": "https://example.com/loading" }
+          }
+        }
+      })");
+    }
+
+    return std::nullopt;
+  };
+
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": "https://example.com/loading",
+    "term": "v"
+  })");
+
+  EXPECT_JSONLD_EXPAND_ERROR(
+      sourcemeta::core::jsonld_expand(input, "", resolver),
+      "Invalid scoped context", "/@context");
+}

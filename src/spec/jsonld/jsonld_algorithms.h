@@ -104,6 +104,12 @@ struct ExpansionState {
   // API Section 4.1.2 step 5.2.2)
   bool validate_scoped_context{true};
   std::vector<JSON::String> remote_context_chain;
+  // The references the imports currently merging were fetched from. They stay
+  // off the remote context chain so that @base and relative references keep
+  // resolving against the document that spelled the import out, yet a scoped
+  // context validated along the way may import one of them again, which is
+  // the cycle the import refuses
+  std::vector<JSON::String> import_reference_chain;
   // The `@context` entry of every remote context already dereferenced in this
   // expansion, keyed by the reference that loaded it. Step 5.2.4: "If context
   // was previously dereferenced, then the processor MUST NOT do a further

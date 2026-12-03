@@ -330,3 +330,61 @@ TEST(a_null_context_and_the_context_free_overload_flatten_alike) {
       sourcemeta::core::jsonld_flatten(input, sourcemeta::core::JSON{nullptr}),
       sourcemeta::core::jsonld_flatten(input));
 }
+
+TEST(an_explicitly_empty_named_graph_survives_flattening) {
+  // A named graph whose @graph entry holds no node still states that the
+  // graph exists, so flattening keeps the node that names it rather than
+  // dropping it as reference only, the way jsonld.js does
+  const auto input = sourcemeta::core::parse_json(R"([
+    { "@id": "http://example.com/g", "@graph": [] }
+  ])");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    { "@id": "http://example.com/g", "@graph": [] }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_flatten(input), expected);
+}
+
+TEST(a_later_empty_occurrence_keeps_the_graph_members) {
+  // A second occurrence of a graph that states no members adds nothing to
+  // the graph it names, and the members the first occurrence placed stay
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/g",
+      "@graph": [
+        {
+          "@id": "http://example.com/n",
+          "http://example.com/p": [ { "@value": "v" } ]
+        }
+      ]
+    },
+    { "@id": "http://example.com/g", "@graph": [] }
+  ])");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/g",
+      "@graph": [
+        {
+          "@id": "http://example.com/n",
+          "http://example.com/p": [ { "@value": "v" } ]
+        }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_flatten(input), expected);
+}
+
+TEST(a_node_stating_only_its_identifier_is_dropped) {
+  // A node that carries no entry besides @id states nothing, so flattening
+  // omits it, which an empty @graph entry saves a graph name from
+  const auto input = sourcemeta::core::parse_json(R"([
+    { "@id": "http://example.com/x" }
+  ])");
+
+  const auto expected = sourcemeta::core::parse_json("[]");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_flatten(input), expected);
+}
