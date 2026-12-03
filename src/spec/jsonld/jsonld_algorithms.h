@@ -104,6 +104,7 @@ struct ExpansionState {
   // API Section 4.1.2 step 5.2.2)
   bool validate_scoped_context{true};
   std::vector<JSON::String> remote_context_chain;
+  std::vector<JSON::String> import_reference_chain;
   // The `@context` entry of every remote context already dereferenced in this
   // expansion, keyed by the reference that loaded it. Step 5.2.4: "If context
   // was previously dereferenced, then the processor MUST NOT do a further

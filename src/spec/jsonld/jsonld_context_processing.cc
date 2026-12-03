@@ -327,6 +327,23 @@ auto process_context(ExpansionState &state, ActiveContext &active_context,
       }
 
       const auto &reference{resolved.value()};
+      bool already_loaded{false};
+      for (const auto &loaded : state.remote_context_chain) {
+        if (loaded == reference) {
+          already_loaded = true;
+          break;
+        }
+      }
+      for (const auto &loaded : state.import_reference_chain) {
+        if (loaded == reference) {
+          already_loaded = true;
+          break;
+        }
+      }
+      if (already_loaded || state.import_reference_chain.size() >=
+                                ExpansionState::MAXIMUM_REMOTE_CONTEXTS) {
+        throw JSONLDError("Context overflow", location, {KEYWORD_IMPORT});
+      }
       assert(state.resolver != nullptr);
       if (!*state.resolver) {
         throw JSONLDError("Loading remote context failed", location,
@@ -365,6 +382,7 @@ auto process_context(ExpansionState &state, ActiveContext &active_context,
       }
       const ForeignContextScope origin{state, std::move(import_location),
                                        &context};
+      const RemoteContextScope chain{state.import_reference_chain, reference};
       try {
         process_context(state, active_context, merged, location, propagate);
       } catch (const JSONLDError &error) {

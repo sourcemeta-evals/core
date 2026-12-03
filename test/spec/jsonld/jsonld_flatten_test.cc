@@ -342,3 +342,54 @@ TEST(a_null_context_and_the_context_free_overload_flatten_alike) {
       sourcemeta::core::jsonld_flatten(input, sourcemeta::core::JSON{nullptr}),
       sourcemeta::core::jsonld_flatten(input));
 }
+
+TEST(an_explicitly_empty_named_graph_survives_flattening) {
+  const auto input = sourcemeta::core::parse_json(R"([
+    { "@id": "http://example.com/g", "@graph": [] }
+  ])");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    { "@id": "http://example.com/g", "@graph": [] }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_flatten(input), expected);
+}
+
+TEST(a_later_empty_occurrence_keeps_the_graph_members) {
+  const auto input = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/g",
+      "@graph": [
+        {
+          "@id": "http://example.com/n",
+          "http://example.com/p": [ { "@value": "v" } ]
+        }
+      ]
+    },
+    { "@id": "http://example.com/g", "@graph": [] }
+  ])");
+
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "@id": "http://example.com/g",
+      "@graph": [
+        {
+          "@id": "http://example.com/n",
+          "http://example.com/p": [ { "@value": "v" } ]
+        }
+      ]
+    }
+  ])");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_flatten(input), expected);
+}
+
+TEST(a_node_stating_only_its_identifier_is_dropped) {
+  const auto input = sourcemeta::core::parse_json(R"([
+    { "@id": "http://example.com/x" }
+  ])");
+
+  const auto expected = sourcemeta::core::parse_json("[]");
+
+  EXPECT_EQ(sourcemeta::core::jsonld_flatten(input), expected);
+}
