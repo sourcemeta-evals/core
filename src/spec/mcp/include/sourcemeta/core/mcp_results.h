@@ -203,11 +203,11 @@ mcp_serialize_resource_annotations(MCPProtocolVersion version,
 /// Core checks the block shape, not the media bytes or MIME semantics.
 /// Returns a bare content block for the caller to place in a result.
 ///
-/// The encoding of the data is a schema format annotation rather than a stated
-/// requirement, so it is not checked here, and a caller that cares about it
-/// decodes the data itself. Contrast the address of a URL mode elicitation,
-/// which the specification states as a requirement in prose and which is
-/// therefore checked. For example:
+/// The revision asks in prose that the data be base64 encoded and carry a
+/// valid media type, so a block built here is held to both. What that holds it
+/// to is the encoding and the media type's syntax, not the bytes the data
+/// decodes to. A block arriving from a peer is read as the text it is instead.
+/// For example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/mcp.h>
@@ -1404,7 +1404,10 @@ mcp_validate_continuation(MCPProtocolVersion version, const JSON &parameters,
 /// For 2026-07-28 server list/resource updates, subscription_id and the already
 /// acknowledged filter are mandatory. A server cancellation must name that
 /// subscription. Runtime code owns acknowledgment ordering, token activity,
-/// increasing progress, authorization and stream lifetime. For example:
+/// increasing progress, authorization and stream lifetime. The method is
+/// borrowed while the parameters are taken over, so it must name storage the
+/// caller keeps rather than a member of the parameters it gives away. For
+/// example:
 ///
 /// ```cpp
 /// #include <sourcemeta/core/mcp.h>
