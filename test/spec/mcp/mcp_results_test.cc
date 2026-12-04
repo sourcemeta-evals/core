@@ -37,6 +37,14 @@ TEST(make_text_block_with_newlines) {
   EXPECT_EQ(block, expected);
 }
 
+// A block of text is the text it carries, so bytes no message can hold leave
+// the block nothing to say, whichever call built it
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(make_text_block_rejects_text_that_is_not_text) {
+  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+      sourcemeta::core::mcp_make_text_block("a\xFF"));
+}
+
 TEST(make_resource_link_2025_11_25_full) {
   const auto block{sourcemeta::core::mcp_make_resource_link(
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25, "file:///foo",
@@ -897,6 +905,31 @@ TEST(make_initialize_result_omits_server_information_that_is_not_text) {
       "serverInfo": { "name": "srv", "version": "1.0.0" }
     }
   })JSON"));
+}
+
+// A site is named as a URI, so one that addresses nothing leaves the handshake
+// reporting a destination no client can reach, which leaving the member out
+// could not repair
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#implementation
+TEST(make_initialize_result_rejects_a_server_website_that_is_not_a_uri) {
+  constexpr std::array<sourcemeta::core::JSON::StringView, 4> SUPPORTED{
+      {"2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"}};
+  const auto request{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "initialize",
+    "params": {
+      "protocolVersion": "2025-11-25",
+      "capabilities": {},
+      "clientInfo": { "name": "client", "version": "1" }
+    }
+  })JSON")};
+  const sourcemeta::core::MCPServerCapabilities capabilities;
+  const sourcemeta::core::MCPImplementation server{
+      .name = "srv", .version = "1.0.0", .website_url = "not a uri"};
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_initialize_response(
+                         request, capabilities, server, SUPPORTED),
+                     "Invalid MCP implementation information");
 }
 
 // A description and a website URL arrived in 2025-11-25, so an earlier
@@ -4167,6 +4200,21 @@ TEST(tool_success_keeps_structured_content_a_message_could_not_carry) {
   nested.assign("inner", sourcemeta::core::JSON{"a\xFF"});
   auto structured{sourcemeta::core::JSON::make_object()};
   structured.assign("payload", std::move(nested));
+  auto blocks{sourcemeta::core::JSON::make_array()};
+  blocks.push_back(sourcemeta::core::mcp_make_text_block("done"));
+  EXPECT_EQ(sourcemeta::core::mcp_make_tool_success(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                sourcemeta::core::JSON{1}, structured, std::move(blocks))
+                .at("result")
+                .at("structuredContent"),
+            structured);
+}
+
+// The payload is the caller's whatever shape it takes, so one that is not an
+// object at all is carried the same way rather than read into
+// https://modelcontextprotocol.io/specification/2026-07-28/server/tools
+TEST(tool_success_keeps_a_structured_payload_of_bytes_no_message_holds) {
+  const auto structured{sourcemeta::core::JSON{"a\xFF"}};
   auto blocks{sourcemeta::core::JSON::make_array()};
   blocks.push_back(sourcemeta::core::mcp_make_text_block("done"));
   EXPECT_EQ(sourcemeta::core::mcp_make_tool_success(
@@ -12543,6 +12591,42 @@ TEST(resources_read_result_rejects_contents_with_a_non_string_blob) {
   ])JSON"),
                          {}),
                      "Invalid MCP resource contents entry");
+}
+
+// Which of the two a reader takes is whichever of them is there as text, so a
+// member of another type standing beside it is carried as it came rather than
+// turning down an entry a reader can still read
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#readresourceresult
+TEST(resources_read_result_keeps_a_blob_beside_a_text_of_another_type) {
+  const auto result{sourcemeta::core::mcp_make_resources_read_result(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+      sourcemeta::core::parse_json(R"JSON([
+    {
+      "uri": "file:///a",
+      "text": 1,
+      "blob": "AAAA"
+    }
+  ])JSON"),
+      {})};
+  EXPECT_EQ(result.at("contents").at(0).at("text"), sourcemeta::core::JSON{1});
+  EXPECT_EQ(result.at("contents").at(0).at("blob"),
+            sourcemeta::core::JSON{"AAAA"});
+}
+
+TEST(resources_read_result_keeps_a_text_beside_a_blob_of_another_type) {
+  const auto result{sourcemeta::core::mcp_make_resources_read_result(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+      sourcemeta::core::parse_json(R"JSON([
+    {
+      "uri": "file:///a",
+      "text": "Hello",
+      "blob": 1
+    }
+  ])JSON"),
+      {})};
+  EXPECT_EQ(result.at("contents").at(0).at("text"),
+            sourcemeta::core::JSON{"Hello"});
+  EXPECT_EQ(result.at("contents").at(0).at("blob"), sourcemeta::core::JSON{1});
 }
 
 TEST(resources_read_result_accepts_contents_carrying_a_blob) {

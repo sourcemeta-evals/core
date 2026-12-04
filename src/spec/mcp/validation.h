@@ -169,7 +169,9 @@ inline auto media_type_field(const JSON &value, const JSON::StringView name,
 // "A standard URI pointing to an icon resource", and for a resource the
 // security considerations turn the same expectation into a requirement:
 // "Servers MUST validate all resource URIs". A resource is addressed by scheme,
-// which is why this asks for a URI rather than a reference to resolve
+// which is why this asks for a URI rather than a reference to resolve. An
+// implementation's website and the destination an elicitation sends a user to
+// are named the same way, so they are read the same way
 // https://modelcontextprotocol.io/specification/2026-07-28/schema#icon
 // https://modelcontextprotocol.io/specification/2026-07-28/server/resources#security-considerations
 inline auto uri_field(const JSON &value, const JSON::StringView name,
@@ -711,8 +713,12 @@ inline auto valid_implementation(const MCPProtocolVersion version,
   return !mcp_supports_implementation_description(version) ||
          (validation::string_field(value, "description",
                                    sourcemeta::core::MCP_HASH_DESCRIPTION) &&
-          validation::string_field(value, "websiteUrl",
-                                   sourcemeta::core::MCP_HASH_WEBSITE_URL) &&
+          (received ? validation::string_field(
+                          value, "websiteUrl",
+                          sourcemeta::core::MCP_HASH_WEBSITE_URL)
+                    : validation::uri_field(
+                          value, "websiteUrl",
+                          sourcemeta::core::MCP_HASH_WEBSITE_URL)) &&
           validation::icons(value, received));
 }
 
@@ -974,18 +980,22 @@ inline auto valid_resource(const MCPProtocolVersion version, const JSON &value,
   }
   if (contents) {
     // Contents hold what they carry in one of two members and a message
-    // carries whichever of them is there, so bytes it cannot hold in either
-    // leave an entry no response reports, while which of the two a caller
-    // gives stays its own choice
+    // carries whichever of them is there, so an entry carrying neither of them
+    // as text reports nothing, while which of the two a caller gives stays its
+    // own choice and whatever stands beside it is asked only that a message
+    // can hold what it says
     // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
-    if (!validation::string_field(value, "text",
-                                  sourcemeta::core::MCP_HASH_TEXT) ||
-        !validation::string_field(value, "blob",
-                                  sourcemeta::core::MCP_HASH_BLOB)) {
+    const auto *text{
+        validation::field(value, "text", sourcemeta::core::MCP_HASH_TEXT)};
+    const auto *blob{
+        validation::field(value, "blob", sourcemeta::core::MCP_HASH_BLOB)};
+    const auto carries_text{(text != nullptr) && text->is_string()};
+    const auto carries_blob{(blob != nullptr) && blob->is_string()};
+    if ((carries_text && !sourcemeta::core::is_valid_utf8(text->to_string())) ||
+        (carries_blob && !sourcemeta::core::is_valid_utf8(blob->to_string()))) {
       return false;
     }
-    return value.defines("text", sourcemeta::core::MCP_HASH_TEXT) ||
-           value.defines("blob", sourcemeta::core::MCP_HASH_BLOB);
+    return carries_text || carries_blob;
   }
   const auto *size{
       validation::field(value, "size", sourcemeta::core::MCP_HASH_SIZE)};

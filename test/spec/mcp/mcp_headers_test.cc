@@ -169,6 +169,33 @@ TEST(request_meta_validation_valid_with_log_level_and_progress_token) {
   EXPECT_EQ(*meta->progress_token, sourcemeta::core::JSON{7});
 }
 
+// A site a peer sends is read as the text it is, since what a peer may put
+// there is the peer's to decide and a request is not turned down over it
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#implementation
+TEST(request_meta_validation_keeps_a_client_website_that_is_not_a_uri) {
+  const auto envelope{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "method": "tools/call",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": { "roots": {} },
+        "io.modelcontextprotocol/clientInfo": {
+          "name": "ExampleClient",
+          "version": "1.0.0",
+          "description": "An example",
+          "websiteUrl": "not a uri"
+        }
+      }
+    }
+  })JSON")};
+  const auto [status,
+              meta]{sourcemeta::core::mcp_validate_request_meta(envelope)};
+  EXPECT_EQ(status, sourcemeta::core::MCPRequestMetaStatus::Valid);
+  EXPECT_EQ(meta->client_info->website_url, "not a uri");
+}
+
 TEST(request_meta_validation_missing_params) {
   const auto envelope{sourcemeta::core::parse_json(
       R"JSON({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })JSON")};
