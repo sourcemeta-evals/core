@@ -5945,3 +5945,105 @@ TEST(request_headers_reject_a_plain_header_for_a_padded_name) {
                 .to_string(),
             "Header mismatch");
 }
+
+// Only the arguments a descriptor names travel in a header, so the rest are
+// the caller's own and what they carry is nothing a header comparison reads
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/index#_meta
+TEST(validate_parameter_headers_ignores_an_argument_no_descriptor_names) {
+  const std::array<sourcemeta::core::MCPHeaderParameter, 1> descriptors{
+      {{.name = "Value",
+        .path = {"value"},
+        .type = sourcemeta::core::JSON::Type::String}}};
+  auto opaque{sourcemeta::core::JSON::make_object()};
+  opaque.assign("inner", sourcemeta::core::JSON{"a\xFF"});
+  auto arguments{sourcemeta::core::JSON::make_object()};
+  arguments.assign("value", sourcemeta::core::JSON{"x"});
+  arguments.assign("opaque", std::move(opaque));
+  const std::array<std::pair<sourcemeta::core::JSON::StringView,
+                             sourcemeta::core::JSON::StringView>,
+                   1>
+      headers{{{"Mcp-Param-Value", "x"}}};
+  EXPECT_FALSE(sourcemeta::core::mcp_validate_parameter_headers(
+                   sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                   sourcemeta::core::JSON{0}, descriptors, arguments, headers)
+                   .has_value());
+  const std::array<std::pair<sourcemeta::core::JSON::StringView,
+                             sourcemeta::core::JSON::StringView>,
+                   1>
+      wrong{{{"Mcp-Param-Value", "y"}}};
+  EXPECT_EQ(sourcemeta::core::mcp_validate_parameter_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                sourcemeta::core::JSON{0}, descriptors, arguments, wrong)
+                .value(),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 0,
+    "error": {
+      "code": -32020,
+      "message": "Header mismatch",
+      "data": {
+        "header": "Mcp-Param-Value",
+        "headerValue": "y",
+        "bodyValue": "x"
+      }
+    }
+  })JSON"));
+}
+
+TEST(validate_request_headers_ignores_an_argument_no_header_mirrors) {
+  constexpr std::array<sourcemeta::core::JSON::StringView, 4> SUPPORTED{
+      {"2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"}};
+  auto envelope{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 42,
+    "method": "tools/call",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      },
+      "name": "calculator",
+      "arguments": {}
+    }
+  })JSON")};
+  envelope.at("params")
+      .at("arguments")
+      .assign("opaque", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_FALSE(sourcemeta::core::mcp_validate_request_headers(
+                   sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                   "2026-07-28", "tools/call", "calculator", envelope,
+                   SUPPORTED)
+                   .has_value());
+}
+
+// A repeated routing header is answered before the request is read, and the
+// reply the module already gives for it names that repetition under its own
+// code, whatever the identifier beside it turns out to be
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(validate_request_headers_keeps_the_duplicate_reply_without_an_identifier) {
+  constexpr std::array<sourcemeta::core::JSON::StringView, 4> SUPPORTED{
+      {"2025-03-26", "2025-06-18", "2025-11-25", "2026-07-28"}};
+  auto envelope{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "tools/list",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {}
+      }
+    }
+  })JSON")};
+  envelope.assign("id", sourcemeta::core::JSON{"a\xFF"});
+  const std::vector<std::pair<sourcemeta::core::JSON::StringView,
+                              sourcemeta::core::JSON::StringView>>
+      headers{{"mcp-protocol-version", "2026-07-28"},
+              {"MCP-PROTOCOL-VERSION", "2026-07-28"}};
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, headers,
+                envelope, SUPPORTED)
+                .value(),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "error": { "code": -32020, "message": "Duplicate routing header" }
+  })JSON"));
+}

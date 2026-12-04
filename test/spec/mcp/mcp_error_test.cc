@@ -1784,3 +1784,30 @@ TEST(make_error_unsupported_protocol_version_rejects_missing_supported) {
           sourcemeta::core::parse_json(R"JSON({ "requested": "x" })JSON")),
       "Invalid protocol version error data");
 }
+
+// This error names its reason in the words the caller gives it, so a reason
+// whose bytes are not text leaves no response to build rather than one to
+// answer under another reason
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(make_error_header_mismatch_rejects_a_message_that_is_not_text) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_error_header_mismatch(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         &identifier, "Duplicate routing header\xFF"),
+                     "An error message must be text");
+}
+
+TEST(make_error_header_mismatch_keeps_a_message_that_is_not_ascii) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_EQ(sourcemeta::core::mcp_make_error_header_mismatch(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+                "Ruta duplicada en una cabecera repetida"),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32020,
+      "message": "Ruta duplicada en una cabecera repetida"
+    }
+  })JSON"));
+}

@@ -14654,3 +14654,91 @@ TEST(input_required_result_rejects_a_repeated_request_identifier) {
                          std::nullopt, capabilities),
                      "Invalid or unsupported nested input requests");
 }
+
+// A result names its own type and this decoration is for the complete one, so
+// a type it cannot read is a type it cannot decorate, which a default standing
+// in for it would hide
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(decorate_result_rejects_a_result_type_that_is_not_text) {
+  auto result{sourcemeta::core::JSON::make_object()};
+  result.assign("resultType", sourcemeta::core::JSON{"complete\xFF"});
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_decorate_result(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, std::move(result),
+          std::nullopt),
+      "The complete-result decorator cannot construct interim or extension "
+      "results");
+}
+
+TEST(decorate_cacheable_result_rejects_a_result_type_that_is_not_text) {
+  auto result{sourcemeta::core::parse_json(R"JSON({ "tools": [] })JSON")};
+  result.assign("resultType", sourcemeta::core::JSON{"complete\xFF"});
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_decorate_cacheable_result(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, std::move(result),
+          sourcemeta::core::MCPCachePolicy{
+              .ttl_ms = 1, .scope = sourcemeta::core::MCPCacheScope::Public},
+          "tools/list"),
+      "The complete-result decorator cannot construct interim or extension "
+      "results");
+}
+
+TEST(write_result_rejects_a_result_type_that_is_not_text) {
+  auto result{sourcemeta::core::parse_json(R"JSON({ "tools": [] })JSON")};
+  result.assign("resultType", sourcemeta::core::JSON{"complete\xFF"});
+  std::ostringstream stream;
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_write_result(
+          stream, sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+          "tools/list", sourcemeta::core::JSON{1}, std::move(result),
+          sourcemeta::core::MCPCachePolicy{
+              .ttl_ms = 1, .scope = sourcemeta::core::MCPCacheScope::Public}),
+      "Writer requires a complete result");
+}
+
+// A prompt message names a role and the content that goes with it and every
+// revision describes no other member of one, so what a caller puts beside them
+// is the caller's and travels as it came
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#promptmessage
+TEST(prompts_get_result_keeps_members_no_revision_describes) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_prompts_get_result(
+                sourcemeta::core::MCPProtocolVersion::V_2025_03_26, "",
+                sourcemeta::core::parse_json(R"JSON([
+    {
+      "role": "user",
+      "content": { "type": "text", "text": "hi" },
+      "_meta": false
+    },
+    {
+      "role": "assistant",
+      "content": { "type": "text", "text": "ho" },
+      "_meta": { "invalid key": 1 }
+    }
+  ])JSON")),
+            sourcemeta::core::parse_json(R"JSON({
+    "messages": [
+      {
+        "role": "user",
+        "content": { "type": "text", "text": "hi" },
+        "_meta": false
+      },
+      {
+        "role": "assistant",
+        "content": { "type": "text", "text": "ho" },
+        "_meta": { "invalid key": 1 }
+      }
+    ]
+  })JSON"));
+}
+
+TEST(prompts_get_result_rejects_content_metadata_a_revision_describes) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_prompts_get_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "",
+                         sourcemeta::core::parse_json(R"JSON([
+    {
+      "role": "user",
+      "content": { "type": "text", "text": "hi", "_meta": false }
+    }
+  ])JSON")),
+                     "Invalid prompt message");
+}
