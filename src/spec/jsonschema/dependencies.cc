@@ -24,7 +24,7 @@ auto is_skippable_metaschema_reference(const WeakPointer &pointer,
   assert(!pointer.empty());
   assert(pointer.back().is_property());
   if (pointer.back().to_property() != "$schema") {
-      return false;
+    return false;
   }
 
   return schema_is_official(destination);
@@ -74,10 +74,27 @@ auto account(Walk &walk, const JSON::StringView identifier) -> void {
 // still answers for it, whichever spelling a reference used to get here
 auto declared_identifier(const Walk &walk, const JSON &document,
                          const std::string_view requested) -> JSON::String {
-  const auto identifier{
-      identify(document, walk.resolver, walk.default_dialect)};
+  const auto base{base_dialect(document, walk.resolver, walk.default_dialect)};
+  if (!base.has_value()) {
+    return {};
+  }
+
+  const auto identifier{identify(document, base.value())};
   if (identifier.empty()) {
-        return {};
+    return {};
+  }
+
+  // A keyword the dialect in force does not define names no resource, whatever
+  // the base dialect happens to call it, so what one holds answers for
+  // nothing. This is what framing reads of such a document and what
+  // sourcemeta::core::schema_reidentify refuses to write into one. Reading the
+  // identifier first keeps the lookup off the path that declares nothing
+  if (!dialect_defines_identifier(
+          walk.walker,
+          vocabularies_with_embedded(document, walk.resolver, base.value(),
+                                     dialect(document, walk.default_dialect)),
+          base.value())) {
+    return {};
   }
 
   // What a document declares is a URI reference that, per JSON Schema
