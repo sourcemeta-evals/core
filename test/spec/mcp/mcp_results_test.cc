@@ -449,6 +449,55 @@ TEST(make_resource_accepts_a_priority_at_each_bound) {
   })JSON"));
 }
 
+// A priority is bounded by the number the revision names rather than by what a
+// binary floating point value rounds that number to, so a value the two round
+// alike is still above the bound
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#annotations
+TEST(resources_list_result_rejects_an_assembled_priority_above_one) {
+  auto entries{sourcemeta::core::JSON::make_array()};
+  entries.push_back(sourcemeta::core::parse_json(R"JSON({
+    "uri": "file:///a",
+    "name": "a",
+    "annotations": { "priority": 1.00000000000000000001 }
+  })JSON"));
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_resources_list_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         std::move(entries), "", {}),
+                     "Invalid MCP resource descriptor entry");
+}
+
+TEST(resources_list_result_keeps_an_assembled_priority_at_each_bound) {
+  auto entries{sourcemeta::core::JSON::make_array()};
+  entries.push_back(sourcemeta::core::parse_json(R"JSON({
+    "uri": "file:///a",
+    "name": "a",
+    "annotations": { "priority": 0 }
+  })JSON"));
+  entries.push_back(sourcemeta::core::parse_json(R"JSON({
+    "uri": "file:///b",
+    "name": "b",
+    "annotations": { "priority": 1 }
+  })JSON"));
+  EXPECT_EQ(sourcemeta::core::mcp_make_resources_list_result(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                std::move(entries), "", {}),
+            sourcemeta::core::parse_json(R"JSON({
+    "resources": [
+      {
+        "uri": "file:///a",
+        "name": "a",
+        "annotations": { "priority": 0 }
+      },
+      {
+        "uri": "file:///b",
+        "name": "b",
+        "annotations": { "priority": 1 }
+      }
+    ],
+    "nextCursor": ""
+  })JSON"));
+}
+
 TEST(make_resource_rejects_priority_positive_infinity) {
   EXPECT_MCP_REJECTS(
       sourcemeta::core::mcp_make_resource(
@@ -1420,6 +1469,36 @@ TEST(decorate_result_keeps_metadata_a_message_could_not_carry) {
           sourcemeta::core::MCPProtocolVersion::V_2026_07_28, std::move(result))
           .at("_meta"),
       metadata);
+}
+
+// A member the revision describes nowhere belongs to whoever put it there, so
+// the decoration hands it back as it stands even where its bytes are ones the
+// rest of the message would not carry
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#result
+TEST(decorate_result_keeps_members_a_message_could_not_carry) {
+  auto result{sourcemeta::core::parse_json(R"JSON({ "status": "ok" })JSON")};
+  result.assign("structuredContent", sourcemeta::core::JSON{"a\xFF"});
+  result.assign("example.com/note", sourcemeta::core::JSON{"b\xFF"});
+  const auto decorated{sourcemeta::core::mcp_decorate_result(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, result)};
+  EXPECT_EQ(decorated.at("structuredContent"), sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_EQ(decorated.at("example.com/note"), sourcemeta::core::JSON{"b\xFF"});
+  EXPECT_EQ(decorated.at("resultType"), sourcemeta::core::JSON{"complete"});
+}
+
+// The revisions before the one that states the format of a metadata key name
+// ask nothing of what a key holds either, so a vendor's own value travels on
+// those too
+// https://modelcontextprotocol.io/specification/2025-06-18/basic/index#_meta
+TEST(decorate_result_keeps_legacy_metadata_a_message_could_not_carry) {
+  auto metadata{sourcemeta::core::JSON::make_object()};
+  metadata.assign("example.com/text", sourcemeta::core::JSON{"a\xFF"});
+  auto result{sourcemeta::core::parse_json(R"JSON({ "tools": [] })JSON")};
+  result.assign("_meta", metadata);
+  EXPECT_EQ(sourcemeta::core::mcp_decorate_result(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, result)
+                .at("_meta"),
+            metadata);
 }
 
 TEST(decorate_result_with_full_server_information) {
@@ -7727,6 +7806,37 @@ TEST(write_result_preserves_vendor_metadata_and_extension_keys) {
             "\"ttlMs\":0,\"cacheScope\":\"private\"}}");
 }
 
+// A member the revision describes nowhere is the vendor's to shape, so bytes
+// the rest of the message would not carry stay where they were put, while the
+// guidance the revision does describe leaves the copy that goes out
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#discoverresult
+TEST(write_result_keeps_a_vendor_member_a_message_could_not_carry) {
+  auto result{sourcemeta::core::parse_json(R"JSON({
+    "supportedVersions": [ "2026-07-28" ],
+    "capabilities": {}
+  })JSON")};
+  result.assign("instructions", sourcemeta::core::JSON{"a\xFF"});
+  result.assign("example.com/extension", sourcemeta::core::JSON{"b\xFF"});
+  std::ostringstream copied;
+  sourcemeta::core::mcp_write_result(
+      copied, sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+      "server/discover", sourcemeta::core::JSON{1}, result,
+      sourcemeta::core::MCPCachePolicy{
+          .ttl_ms = 0, .scope = sourcemeta::core::MCPCacheScope::Private});
+  std::ostringstream moved;
+  sourcemeta::core::mcp_write_result(
+      moved, sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+      "server/discover", sourcemeta::core::JSON{1}, std::move(result),
+      sourcemeta::core::MCPCachePolicy{
+          .ttl_ms = 0, .scope = sourcemeta::core::MCPCacheScope::Private});
+  EXPECT_EQ(copied.str(),
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"supportedVersions\":["
+            "\"2026-07-28\"],\"capabilities\":{},\"example.com/extension\":"
+            "\"b\xFF\",\"resultType\":\"complete\",\"ttlMs\":0,"
+            "\"cacheScope\":\"private\"}}");
+  EXPECT_EQ(moved.str(), copied.str());
+}
+
 TEST(write_result_escapes_the_identifier) {
   std::ostringstream stream;
   sourcemeta::core::mcp_write_result(
@@ -13984,6 +14094,38 @@ TEST(write_result_keeps_borrowed_server_information) {
                 R"JSON({ "name": "srv", "version": "1.0.0" })JSON"));
 }
 
+// The writer reads the names it is given before it changes anything, so a
+// caller may take the request it answers and the operation it answers with out
+// of the very result it hands over, and a member leaving that result leaves
+// both reading as they did
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/index#responses
+TEST(write_result_keeps_a_borrowed_identifier_and_operation) {
+  std::ostringstream stream;
+  auto result{sourcemeta::core::JSON::make_object()};
+  result.assign("instructions", sourcemeta::core::JSON{"a\xFF"});
+  result.assign("example.com/request", sourcemeta::core::JSON{7});
+  result.assign("example.com/operation",
+                sourcemeta::core::JSON{"server/discover"});
+  auto versions{sourcemeta::core::JSON::make_array()};
+  versions.push_back(sourcemeta::core::JSON{"2026-07-28"});
+  result.assign("supportedVersions", std::move(versions));
+  result.assign("capabilities", sourcemeta::core::JSON::make_object());
+  const sourcemeta::core::JSON &identifier{result.at("example.com/request")};
+  const sourcemeta::core::JSON::StringView operation{
+      result.at("example.com/operation").to_string()};
+  sourcemeta::core::mcp_write_result(
+      stream, sourcemeta::core::MCPProtocolVersion::V_2026_07_28, operation,
+      identifier, std::move(result),
+      sourcemeta::core::MCPCachePolicy{
+          .ttl_ms = 0, .scope = sourcemeta::core::MCPCacheScope::Private});
+  EXPECT_EQ(stream.str(),
+            "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"example.com/"
+            "request\":7,\"example.com/operation\":\"server/discover\","
+            "\"supportedVersions\":[\"2026-07-28\"],\"capabilities\":{},"
+            "\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":"
+            "\"private\"}}");
+}
+
 // A descriptor already standing in a list the caller assembled is read as it
 // stands, so bytes no message can hold there turn the result down rather than
 // leave the member out, which is what the builder for that descriptor does
@@ -14147,6 +14289,22 @@ TEST(decorate_result_leaves_a_legacy_revision_undecorated) {
       sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
       sourcemeta::core::parse_json(R"JSON({ "tools": [] })JSON"), server)};
   EXPECT_EQ(result, sourcemeta::core::parse_json(R"JSON({ "tools": [] })JSON"));
+}
+
+// The cache hints arrive with the one revision that describes them, so a
+// result going out under an earlier one is handed back as it stands rather
+// than held to anything that decoration asks
+// https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching#cacheable-results
+TEST(decorate_cacheable_result_leaves_a_legacy_revision_undecorated) {
+  auto result{sourcemeta::core::parse_json(R"JSON({ "tools": [] })JSON")};
+  result.assign("_meta", sourcemeta::core::JSON{false});
+  EXPECT_EQ(
+      sourcemeta::core::mcp_decorate_cacheable_result(
+          sourcemeta::core::MCPProtocolVersion::V_2025_03_26, result,
+          sourcemeta::core::MCPCachePolicy{
+              .ttl_ms = 0, .scope = sourcemeta::core::MCPCacheScope::Private},
+          "tools/list"),
+      result);
 }
 
 TEST(decorate_result_rejects_a_result_type_that_is_not_a_string) {

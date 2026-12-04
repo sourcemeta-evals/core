@@ -1387,6 +1387,43 @@ TEST(make_error_missing_required_capability_builder_rejects_malformed) {
       "Invalid required client capabilities");
 }
 
+// The settings this reports are the capabilities the request needed, which the
+// revision states as an object, so a set of another shape is turned down by the
+// reply that reports it rather than read for members it has none of
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#missingrequiredclientcapabilityerror
+TEST(make_error_missing_required_capability_builder_rejects_a_scalar_set) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_error_missing_required_capability(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+          sourcemeta::core::JSON{nullptr}, "Roots are required"),
+      "Invalid required client capabilities");
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_error_missing_required_capability(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+          sourcemeta::core::JSON{false}, "Roots are required"),
+      "Invalid required client capabilities");
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_error_missing_required_capability(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+          sourcemeta::core::JSON{5}, "Roots are required"),
+      "Invalid required client capabilities");
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_error_missing_required_capability(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+          sourcemeta::core::JSON{"roots"}, "Roots are required"),
+      "Invalid required client capabilities");
+}
+
+TEST(make_error_missing_required_capability_builder_rejects_a_list_set) {
+  const sourcemeta::core::JSON identifier{1};
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_error_missing_required_capability(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+          sourcemeta::core::JSON::make_array(), "Roots are required"),
+      "Invalid required client capabilities");
+}
+
 TEST(make_error_header_mismatch_with_message) {
   const sourcemeta::core::JSON identifier{1};
   EXPECT_EQ(sourcemeta::core::mcp_make_error_header_mismatch(
@@ -1799,15 +1836,17 @@ TEST(make_error_header_mismatch_rejects_a_message_that_is_not_text) {
 
 TEST(make_error_header_mismatch_keeps_a_message_that_is_not_ascii) {
   const sourcemeta::core::JSON identifier{1};
-  EXPECT_EQ(sourcemeta::core::mcp_make_error_header_mismatch(
-                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
-                "Ruta duplicada en una cabecera repetida"),
-            sourcemeta::core::parse_json(R"JSON({
+  auto expected{sourcemeta::core::parse_json(R"JSON({
     "jsonrpc": "2.0",
     "id": 1,
     "error": {
-      "code": -32020,
-      "message": "Ruta duplicada en una cabecera repetida"
+      "code": -32020
     }
-  })JSON"));
+  })JSON")};
+  expected.at("error").assign(
+      "message", sourcemeta::core::JSON{"Cabecera duplicada: caf\xC3\xA9"});
+  EXPECT_EQ(sourcemeta::core::mcp_make_error_header_mismatch(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, &identifier,
+                "Cabecera duplicada: caf\xC3\xA9"),
+            expected);
 }

@@ -1633,6 +1633,40 @@ TEST(make_notification_progress_omits_a_message_that_is_not_text) {
   })JSON"));
 }
 
+// A description leaving the notification shifts what the parameters hold, so
+// the fields the revision requires are read where they stand once it has gone
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/utilities/progress
+TEST(make_notification_progress_omits_a_leading_message_that_is_not_text) {
+  auto parameters{sourcemeta::core::JSON::make_object()};
+  parameters.assign("message", sourcemeta::core::JSON{"a\xFF"});
+  parameters.assign("progressToken", sourcemeta::core::JSON{7});
+  parameters.assign("progress", sourcemeta::core::JSON{1});
+  parameters.assign("total", sourcemeta::core::JSON{2});
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+                "notifications/progress", std::move(parameters), std::nullopt),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/progress",
+    "params": { "progressToken": 7, "progress": 1, "total": 2 }
+  })JSON"));
+}
+
+TEST(make_notification_progress_omits_a_leading_message_without_a_total) {
+  auto parameters{sourcemeta::core::JSON::make_object()};
+  parameters.assign("message", sourcemeta::core::JSON{"a\xFF"});
+  parameters.assign("progressToken", sourcemeta::core::JSON{7});
+  parameters.assign("progress", sourcemeta::core::JSON{1});
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+                "notifications/progress", std::move(parameters), std::nullopt),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/progress",
+    "params": { "progressToken": 7, "progress": 1 }
+  })JSON"));
+}
+
 TEST(make_notification_progress_rejects_a_non_string_message) {
   EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
                          sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
