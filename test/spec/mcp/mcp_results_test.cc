@@ -14471,3 +14471,186 @@ TEST(prompts_get_result_accepts_an_assistant_message) {
   EXPECT_EQ(result.at("messages").at(0).at("role"),
             sourcemeta::core::JSON{"assistant"});
 }
+
+// Execution settings arrive with one revision and are gone by the next, and
+// the one carrying them names the three values the support takes
+// https://modelcontextprotocol.io/specification/2025-11-25/schema#toolexecution
+TEST(tools_list_result_rejects_execution_settings_that_are_not_an_object) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_tools_list_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         sourcemeta::core::parse_json(R"JSON([
+    { "name": "t", "inputSchema": { "type": "object" }, "execution": true }
+  ])JSON"),
+                         std::nullopt, {}),
+                     "Invalid MCP tool descriptor entry");
+}
+
+TEST(tools_list_result_rejects_task_support_that_is_not_text) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_tools_list_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         sourcemeta::core::parse_json(R"JSON([
+    {
+      "name": "t",
+      "inputSchema": { "type": "object" },
+      "execution": { "taskSupport": 1 }
+    }
+  ])JSON"),
+                         std::nullopt, {}),
+                     "Invalid MCP tool descriptor entry");
+}
+
+TEST(tools_list_result_rejects_a_task_support_the_revision_does_not_name) {
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_tools_list_result(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         sourcemeta::core::parse_json(R"JSON([
+    {
+      "name": "t",
+      "inputSchema": { "type": "object" },
+      "execution": { "taskSupport": "always" }
+    }
+  ])JSON"),
+                         std::nullopt, {}),
+                     "Invalid MCP tool descriptor entry");
+}
+
+TEST(tools_list_result_keeps_execution_settings_without_a_task_support) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_tools_list_result(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                sourcemeta::core::parse_json(R"JSON([
+    { "name": "t", "inputSchema": { "type": "object" }, "execution": {} }
+  ])JSON"),
+                std::nullopt, {}),
+            sourcemeta::core::parse_json(R"JSON({
+    "tools": [
+      { "name": "t", "inputSchema": { "type": "object" }, "execution": {} }
+    ]
+  })JSON"));
+}
+
+TEST(tools_list_result_keeps_task_support_that_is_forbidden) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_tools_list_result(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                sourcemeta::core::parse_json(R"JSON([
+    {
+      "name": "t",
+      "inputSchema": { "type": "object" },
+      "execution": { "taskSupport": "forbidden" }
+    }
+  ])JSON"),
+                std::nullopt, {}),
+            sourcemeta::core::parse_json(R"JSON({
+    "tools": [
+      {
+        "name": "t",
+        "inputSchema": { "type": "object" },
+        "execution": { "taskSupport": "forbidden" }
+      }
+    ]
+  })JSON"));
+}
+
+TEST(tools_list_result_keeps_task_support_that_is_optional) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_tools_list_result(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                sourcemeta::core::parse_json(R"JSON([
+    {
+      "name": "t",
+      "inputSchema": { "type": "object" },
+      "execution": { "taskSupport": "optional" }
+    }
+  ])JSON"),
+                std::nullopt, {}),
+            sourcemeta::core::parse_json(R"JSON({
+    "tools": [
+      {
+        "name": "t",
+        "inputSchema": { "type": "object" },
+        "execution": { "taskSupport": "optional" }
+      }
+    ]
+  })JSON"));
+}
+
+TEST(tools_list_result_keeps_task_support_that_is_required) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_tools_list_result(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                sourcemeta::core::parse_json(R"JSON([
+    {
+      "name": "t",
+      "inputSchema": { "type": "object" },
+      "execution": { "taskSupport": "required" }
+    }
+  ])JSON"),
+                std::nullopt, {}),
+            sourcemeta::core::parse_json(R"JSON({
+    "tools": [
+      {
+        "name": "t",
+        "inputSchema": { "type": "object" },
+        "execution": { "taskSupport": "required" }
+      }
+    ]
+  })JSON"));
+}
+
+// The revision after the one that carries these settings describes no such
+// member, which leaves what a caller puts there to the caller
+TEST(tools_list_result_keeps_execution_settings_a_later_revision_drops) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_tools_list_result(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                sourcemeta::core::parse_json(R"JSON([
+    {
+      "name": "t",
+      "inputSchema": { "type": "object" },
+      "execution": { "taskSupport": "always" }
+    }
+  ])JSON"),
+                std::nullopt, {}),
+            sourcemeta::core::parse_json(R"JSON({
+    "resultType": "complete",
+    "tools": [
+      {
+        "name": "t",
+        "inputSchema": { "type": "object" },
+        "execution": { "taskSupport": "always" }
+      }
+    ],
+    "ttlMs": 0,
+    "cacheScope": "private"
+  })JSON"));
+}
+
+TEST(write_result_rejects_a_precomputed_tool_with_an_unnamed_task_support) {
+  auto result{sourcemeta::core::JSON::make_object()};
+  result.assign("tools", sourcemeta::core::parse_json(R"JSON([
+    {
+      "name": "t",
+      "inputSchema": { "type": "object" },
+      "execution": { "taskSupport": "always" }
+    }
+  ])JSON"));
+  std::ostringstream stream;
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_write_result(
+                         stream,
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         "tools/list", sourcemeta::core::JSON{1},
+                         std::move(result), sourcemeta::core::MCPCachePolicy{}),
+                     "Invalid precomputed MCP result entry");
+}
+
+// The keys are the identifiers whoever answers reads each request back by, and
+// the revision requires them to be unique within the request
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr
+TEST(input_required_result_rejects_a_repeated_request_identifier) {
+  sourcemeta::core::MCPClientCapabilities capabilities;
+  capabilities.roots = true;
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_input_required_response(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         "tools/call", sourcemeta::core::JSON{0},
+                         sourcemeta::core::parse_json(R"JSON({
+    "r": { "method": "roots/list" },
+    "r": { "method": "roots/list" }
+  })JSON"),
+                         std::nullopt, capabilities),
+                     "Invalid or unsupported nested input requests");
+}

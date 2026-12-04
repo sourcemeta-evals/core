@@ -2067,6 +2067,34 @@ TEST(a_received_icon_is_not_held_to_its_formats) {
             sourcemeta::core::MCPRequestMetaStatus::Valid);
 }
 
+// A size the module builds follows the shape the member describes, while one
+// arriving from a peer is asked for bytes a message can hold, as the members
+// beside it already are
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#icon
+TEST(request_meta_validation_rejects_a_received_icon_size_that_is_not_text) {
+  auto value{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "io.modelcontextprotocol/clientInfo": {
+        "name": "c",
+        "version": "1",
+        "icons": [ { "src": "https://e.com/i.svg", "sizes": [] } ]
+      }
+    }
+  })JSON")};
+  value.at("_meta")
+      .at("io.modelcontextprotocol/clientInfo")
+      .at("icons")
+      .at(0)
+      .at("sizes")
+      .push_back(sourcemeta::core::JSON{"48x48\xFF"});
+  const auto [status,
+              meta]{sourcemeta::core::mcp_validate_request_parameters(value)};
+  EXPECT_EQ(status, sourcemeta::core::MCPRequestMetaStatus::InvalidClientInfo);
+  EXPECT_FALSE(meta.has_value());
+}
+
 TEST(legacy_result_allows_unreserved_traceparent) {
   const auto legacy{sourcemeta::core::parse_json(
       R"JSON({ "_meta": { "traceparent": false } })JSON")};

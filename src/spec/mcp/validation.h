@@ -287,8 +287,14 @@ inline auto icons(const JSON &value, const bool received = false) -> bool {
         return false;
       }
 
+      // The shape a size takes is written into the description of the member
+      // as what it should be rather than named as a format, so what the module
+      // builds follows it while what a peer sends is asked for bytes a message
+      // can hold, as the members beside it already are
+      // https://modelcontextprotocol.io/specification/2026-07-28/schema#icon
       for (const auto &size : sizes->as_array()) {
-        if (!received && !icon_size(size.to_string())) {
+        if (received ? !sourcemeta::core::is_valid_utf8(size.to_string())
+                     : !icon_size(size.to_string())) {
           return false;
         }
       }
@@ -973,6 +979,28 @@ inline auto valid_tool(const MCPProtocolVersion version, const JSON &value)
            JSON::Type::Boolean))) {
     return false;
   }
+  // Execution settings arrive with one revision and are gone by the next, and
+  // the one carrying them names the three values the support takes, so a tool
+  // going out with another names a mode no client was asked to implement
+  // https://modelcontextprotocol.io/specification/2025-11-25/schema#toolexecution
+  if (version == MCPProtocolVersion::V_2025_11_25) {
+    if (const auto *execution{validation::field(
+            value, "execution", sourcemeta::core::MCP_HASH_EXECUTION)};
+        execution != nullptr) {
+      if (!execution->is_object()) {
+        return false;
+      }
+      if (const auto *support{
+              validation::field(*execution, "taskSupport",
+                                sourcemeta::core::MCP_HASH_TASK_SUPPORT)};
+          (support != nullptr) &&
+          (!support->is_string() || (support->to_string() != "forbidden" &&
+                                     support->to_string() != "optional" &&
+                                     support->to_string() != "required"))) {
+        return false;
+      }
+    }
+  }
   return true;
 }
 
@@ -1096,7 +1124,11 @@ inline auto valid_prompt(const MCPProtocolVersion version, const JSON &value)
 inline auto valid_input_requests(const JSON &value,
                                  const MCPClientCapabilities &capabilities)
     -> bool {
-  if (!value.is_object()) {
+  // The keys are the identifiers whoever answers reads each request back by,
+  // and the revision requires them to be unique within the request, so a
+  // repeated one names two requests an answer cannot tell apart
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr
+  if (!value.is_object() || !value.unique_keys()) {
     return false;
   }
   for (const auto &entry : value.as_object()) {

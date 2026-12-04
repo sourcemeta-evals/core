@@ -185,6 +185,8 @@ inline constexpr auto MCP_HASH_ELICITATIONS{
     sourcemeta::core::JSON::Object::hash("elicitations"sv)};
 inline constexpr auto MCP_HASH_ERROR{
     sourcemeta::core::JSON::Object::hash("error"sv)};
+inline constexpr auto MCP_HASH_EXECUTION{
+    sourcemeta::core::JSON::Object::hash("execution"sv)};
 inline constexpr auto MCP_HASH_HAS_MORE{
     sourcemeta::core::JSON::Object::hash("hasMore"sv)};
 inline constexpr auto MCP_HASH_HINTS{
@@ -259,6 +261,8 @@ inline constexpr auto MCP_HASH_SYSTEM_PROMPT{
     sourcemeta::core::JSON::Object::hash("systemPrompt"sv)};
 inline constexpr auto MCP_HASH_TASKS{
     sourcemeta::core::JSON::Object::hash("tasks"sv)};
+inline constexpr auto MCP_HASH_TASK_SUPPORT{
+    sourcemeta::core::JSON::Object::hash("taskSupport"sv)};
 inline constexpr auto MCP_HASH_TEMPERATURE{
     sourcemeta::core::JSON::Object::hash("temperature"sv)};
 inline constexpr auto MCP_HASH_THEME{
