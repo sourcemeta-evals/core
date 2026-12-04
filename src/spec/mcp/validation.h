@@ -5,6 +5,7 @@
 
 #include "helpers.h"
 
+#include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/text.h>
 #include <sourcemeta/core/time.h>
@@ -183,6 +184,23 @@ inline auto uri_field(const JSON &value, const JSON::StringView name,
   }
 
   return item->is_string() && sourcemeta::core::URI::is_uri(item->to_string());
+}
+
+// "The image data MUST be base64-encoded", the same is asked of audio, and a
+// blob is "a base64-encoded string representing the binary data of the item",
+// so what a block reports as binary is binary a reader recovers rather than
+// text standing in for it
+// https://modelcontextprotocol.io/specification/2026-07-28/server/prompts
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#blobresourcecontents
+inline auto base64_field(const JSON &value, const JSON::StringView name,
+                         const JSON::Object::hash_type &hash,
+                         const bool required = false) -> bool {
+  const auto *item{value.try_at(name, hash)};
+  if (item == nullptr) {
+    return !required;
+  }
+
+  return item->is_string() && sourcemeta::core::is_base64(item->to_string());
 }
 
 // "Each string should be in WxH format (e.g., "48x48", "96x96") or "any" for
@@ -983,16 +1001,23 @@ inline auto valid_resource(const MCPProtocolVersion version, const JSON &value,
     // carries whichever of them is there, so an entry carrying neither of them
     // as text reports nothing, while which of the two a caller gives stays its
     // own choice and whatever stands beside it is asked only that a message
-    // can hold what it says
+    // can hold what it says. A blob the entry goes out with carries the
+    // encoding the revision names for it, while one arriving from a peer is
+    // read as the text it is
     // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+    // https://modelcontextprotocol.io/specification/2026-07-28/schema#blobresourcecontents
     const auto *text{
         validation::field(value, "text", sourcemeta::core::MCP_HASH_TEXT)};
     const auto *blob{
         validation::field(value, "blob", sourcemeta::core::MCP_HASH_BLOB)};
     const auto carries_text{(text != nullptr) && text->is_string()};
     const auto carries_blob{(blob != nullptr) && blob->is_string()};
-    if ((carries_text && !sourcemeta::core::is_valid_utf8(text->to_string())) ||
-        (carries_blob && !sourcemeta::core::is_valid_utf8(blob->to_string()))) {
+    if (carries_text && !sourcemeta::core::is_valid_utf8(text->to_string())) {
+      return false;
+    }
+    if (carries_blob &&
+        !(received ? sourcemeta::core::is_valid_utf8(blob->to_string())
+                   : sourcemeta::core::is_base64(blob->to_string()))) {
       return false;
     }
     return carries_text || carries_blob;
@@ -1021,8 +1046,11 @@ inline auto valid_content(const MCPProtocolVersion version, const JSON &value,
                                     sourcemeta::core::MCP_HASH_TEXT, true);
   }
   if (name == "image" || name == "audio") {
-    return validation::string_field(value, "data",
-                                    sourcemeta::core::MCP_HASH_DATA, true) &&
+    return (received ? validation::string_field(
+                           value, "data", sourcemeta::core::MCP_HASH_DATA, true)
+                     : validation::base64_field(value, "data",
+                                                sourcemeta::core::MCP_HASH_DATA,
+                                                true)) &&
            (received ? validation::string_field(
                            value, "mimeType",
                            sourcemeta::core::MCP_HASH_MIME_TYPE, true)

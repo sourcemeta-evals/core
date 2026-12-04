@@ -193,6 +193,10 @@ TEST(request_meta_validation_keeps_a_client_website_that_is_not_a_uri) {
   const auto [status,
               meta]{sourcemeta::core::mcp_validate_request_meta(envelope)};
   EXPECT_EQ(status, sourcemeta::core::MCPRequestMetaStatus::Valid);
+  EXPECT_EQ(meta->client_info->name, "ExampleClient");
+  EXPECT_EQ(meta->client_info->version, "1.0.0");
+  EXPECT_TRUE(meta->client_info->title.empty());
+  EXPECT_EQ(meta->client_info->description, "An example");
   EXPECT_EQ(meta->client_info->website_url, "not a uri");
 }
 

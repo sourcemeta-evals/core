@@ -351,10 +351,11 @@ TEST(
   sourcemeta::core::MCPSubscriptionFilter filter;
   filter.resource_subscriptions =
       std::vector<sourcemeta::core::JSON::StringView>{"file:///a\xFF"};
-  EXPECT_MCP_REJECTS_ANY_MESSAGE(
+  EXPECT_MCP_REJECTS(
       sourcemeta::core::mcp_make_subscription_acknowledged_notification(
           sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "sub-42", filter,
-          filter));
+          filter),
+      "Invalid acknowledged resource");
 }
 
 TEST(make_subscription_acknowledged_notification_with_integer_identifier) {
@@ -1011,12 +1012,13 @@ TEST(make_notification_rejects_empty_metadata_key_on_2026_07_28) {
 // metadata member it describes
 // https://modelcontextprotocol.io/specification/2025-06-18/basic/index#_meta
 TEST(make_notification_rejects_a_malformed_metadata_key_on_2025_11_25) {
-  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, false,
-      "notifications/roots/list_changed",
-      sourcemeta::core::parse_json(
-          R"JSON({ "_meta": { "invalid key": 1 } })JSON"),
-      std::nullopt));
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         false, "notifications/roots/list_changed",
+                         sourcemeta::core::parse_json(
+                             R"JSON({ "_meta": { "invalid key": 1 } })JSON"),
+                         std::nullopt),
+                     "Invalid notification metadata");
 }
 
 TEST(make_notification_accepts_a_malformed_metadata_key_on_2025_03_26) {
@@ -1067,22 +1069,26 @@ TEST(make_notification_rejects_unreadable_subscription_identifier) {
 // so the caller's own metadata names a subscription just as the explicit
 // argument does
 TEST(make_notification_rejects_a_metadata_subscription_on_2025_11_25) {
-  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
-      "notifications/tools/list_changed", sourcemeta::core::parse_json(R"JSON({
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         true, "notifications/tools/list_changed",
+                         sourcemeta::core::parse_json(R"JSON({
             "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
           })JSON"),
-      std::nullopt));
+                         std::nullopt),
+                     "Invalid subscription notification context");
 }
 
 TEST(make_notification_rejects_a_metadata_subscription_from_client) {
-  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, false,
-      "notifications/cancelled", sourcemeta::core::parse_json(R"JSON({
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         false, "notifications/cancelled",
+                         sourcemeta::core::parse_json(R"JSON({
             "requestId": 1,
             "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
           })JSON"),
-      std::nullopt));
+                         std::nullopt),
+                     "Invalid subscription notification context");
 }
 
 // The explicit identifier is the one a notification goes out naming, so a
@@ -1242,19 +1248,23 @@ TEST(make_notification_resources_updated_rejects_a_relative_uri) {
   sourcemeta::core::MCPSubscriptionFilter acknowledged;
   acknowledged.resource_subscriptions =
       std::vector<sourcemeta::core::JSON::StringView>{"/relative"};
-  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
-      "notifications/resources/updated",
-      sourcemeta::core::parse_json(R"JSON({ "uri": "/relative" })JSON"),
-      sourcemeta::core::JSON{5}, &acknowledged));
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_notification(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
+          "notifications/resources/updated",
+          sourcemeta::core::parse_json(R"JSON({ "uri": "/relative" })JSON"),
+          sourcemeta::core::JSON{5}, &acknowledged),
+      "Resource update requires a URI");
 }
 
 TEST(make_notification_resources_updated_rejects_a_relative_uri_2025_11_25) {
-  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
-      "notifications/resources/updated",
-      sourcemeta::core::parse_json(R"JSON({ "uri": "/relative" })JSON"),
-      std::nullopt));
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_notification(
+          sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+          "notifications/resources/updated",
+          sourcemeta::core::parse_json(R"JSON({ "uri": "/relative" })JSON"),
+          std::nullopt),
+      "Resource update requires a URI");
 }
 
 TEST(make_notification_resources_updated_rejects_non_string_uri) {
@@ -1329,10 +1339,11 @@ TEST(make_notification_elicitation_complete_requires_an_identifier) {
 TEST(make_notification_elicitation_complete_rejects_an_id_that_is_not_text) {
   auto parameters{sourcemeta::core::JSON::make_object()};
   parameters.assign("elicitationId", sourcemeta::core::JSON{"a\xFF"});
-  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
-      "notifications/elicitation/complete", std::move(parameters),
-      std::nullopt));
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
+                         true, "notifications/elicitation/complete",
+                         std::move(parameters), std::nullopt),
+                     "Elicitation completion requires an ID");
 }
 
 TEST(make_notification_elicitation_complete_rejects_2025_06_18) {
@@ -1496,13 +1507,15 @@ TEST(make_notification_progress_rejects_an_explicit_subscription) {
   })JSON")};
   const auto context{
       sourcemeta::core::mcp_validate_request_parameters(parameters)};
-  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
-      "notifications/progress", sourcemeta::core::parse_json(R"JSON({
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_notification(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
+          "notifications/progress", sourcemeta::core::parse_json(R"JSON({
             "progressToken": "token",
             "progress": 0.5
           })JSON"),
-      sourcemeta::core::JSON{5}, nullptr, &context.second.value()));
+          sourcemeta::core::JSON{5}, nullptr, &context.second.value()),
+      "Progress cannot be sent on a subscription stream");
 }
 
 TEST(make_notification_progress_rejects_a_metadata_subscription) {
@@ -1515,14 +1528,16 @@ TEST(make_notification_progress_rejects_a_metadata_subscription) {
   })JSON")};
   const auto context{
       sourcemeta::core::mcp_validate_request_parameters(parameters)};
-  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
-      "notifications/progress", sourcemeta::core::parse_json(R"JSON({
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         true, "notifications/progress",
+                         sourcemeta::core::parse_json(R"JSON({
             "progressToken": "token",
             "progress": 0.5,
             "_meta": { "io.modelcontextprotocol/subscriptionId": 5 }
           })JSON"),
-      std::nullopt, nullptr, &context.second.value()));
+                         std::nullopt, nullptr, &context.second.value()),
+                     "Progress cannot be sent on a subscription stream");
 }
 
 TEST(make_notification_progress_2025_11_25) {
@@ -1821,14 +1836,16 @@ TEST(make_notification_message_cannot_name_a_subscription_in_metadata) {
   })JSON")};
   const auto context{
       sourcemeta::core::mcp_validate_request_parameters(parameters)};
-  EXPECT_MCP_REJECTS_ANY_MESSAGE(sourcemeta::core::mcp_make_notification(
-      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
-      "notifications/message", sourcemeta::core::parse_json(R"JSON({
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
+                         sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                         true, "notifications/message",
+                         sourcemeta::core::parse_json(R"JSON({
             "level": "info",
             "data": "hello",
             "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
           })JSON"),
-      std::nullopt, nullptr, &context.second.value()));
+                         std::nullopt, nullptr, &context.second.value()),
+                     "Logging cannot be sent on a subscription stream");
 }
 
 // A client that was given no state token must not include one on the retry
@@ -2020,6 +2037,68 @@ TEST(validate_continuation_accepts_a_received_resource_link) {
               "uri": "file:///a",
               "name": "a",
               "mimeType": "text/plain"
+            }
+          ]
+        }
+      }
+    }
+  })JSON")};
+  const auto prior{sourcemeta::core::parse_json(R"JSON({
+    "s": { "method": "sampling/createMessage" }
+  })JSON")};
+  EXPECT_TRUE(sourcemeta::core::mcp_validate_continuation(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, parameters, prior,
+      std::nullopt));
+}
+
+// What a client encoded is the client's, so media data arriving from it is
+// read as the text it is rather than decoded here to check the encoding
+TEST(validate_continuation_accepts_received_media_data_that_is_not_base64) {
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    },
+    "inputResponses": {
+      "s": {
+        "role": "assistant",
+        "model": "m",
+        "content": {
+          "type": "audio",
+          "data": "binary?",
+          "mimeType": "audio/wav"
+        }
+      }
+    }
+  })JSON")};
+  const auto prior{sourcemeta::core::parse_json(R"JSON({
+    "s": { "method": "sampling/createMessage" }
+  })JSON")};
+  EXPECT_TRUE(sourcemeta::core::mcp_validate_continuation(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, parameters, prior,
+      std::nullopt));
+}
+
+TEST(validate_continuation_accepts_a_received_blob_that_is_not_base64) {
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    },
+    "inputResponses": {
+      "s": {
+        "role": "assistant",
+        "model": "m",
+        "content": {
+          "type": "tool_result",
+          "toolUseId": "t",
+          "content": [
+            {
+              "type": "resource",
+              "resource": {
+                "uri": "file:///a",
+                "blob": "binary?"
+              }
             }
           ]
         }

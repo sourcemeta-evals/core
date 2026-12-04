@@ -3,6 +3,7 @@
 #include "helpers.h"
 #include "validation.h"
 
+#include <sourcemeta/core/crypto.h>
 #include <sourcemeta/core/http.h>
 #include <sourcemeta/core/json.h>
 #include <sourcemeta/core/jsonrpc.h>
@@ -163,12 +164,18 @@ auto mcp_make_audio_block(const MCPProtocolVersion version,
 auto mcp_make_embedded_resource(const MCPProtocolVersion version, JSON resource,
                                 const MCPResourceAnnotations &annotations)
     -> JSON {
-  // The contents are the object this is given, so a media type whose bytes no
-  // message can hold leaves them without that member, which is what the
-  // builders of those same contents do with the same bytes
+  // The contents are the object this is given, so a member of it whose bytes
+  // no message can hold leaves them without that member, which is what the
+  // builders of those same contents do with the same bytes. An entry left
+  // carrying neither payload is turned down below, since there is nothing left
+  // for it to report
   // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
   internal::validation::drop_unreportable(resource, "mimeType",
                                           sourcemeta::core::MCP_HASH_MIME_TYPE);
+  internal::validation::drop_unreportable(resource, "text",
+                                          sourcemeta::core::MCP_HASH_TEXT);
+  internal::validation::drop_unreportable(resource, "blob",
+                                          sourcemeta::core::MCP_HASH_BLOB);
   internal::require(internal::valid_resource(version, resource, true, false),
                     "Invalid embedded resource");
   auto result{JSON::make_object()};
@@ -188,6 +195,12 @@ auto mcp_make_resource_blob_content(const JSON::StringView uri,
                                     const JSON::StringView mime_type,
                                     const JSON::StringView blob) -> JSON {
   require_resource_contents(uri, mime_type, blob);
+  // The entry reports what it carries as "a base64-encoded string representing
+  // the binary data of the item", so data in another encoding reports binary
+  // no reader recovers
+  // https://modelcontextprotocol.io/specification/2026-07-28/schema#blobresourcecontents
+  internal::require(sourcemeta::core::is_base64(blob),
+                    "Invalid resource contents");
   auto result{JSON::make_object()};
   result.assign_assume_new("uri", JSON{uri}, MCP_HASH_URI);
   if (internal::validation::reportable(mime_type)) {
