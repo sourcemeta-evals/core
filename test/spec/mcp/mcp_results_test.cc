@@ -11220,6 +11220,34 @@ TEST(resources_list_result_rejects_a_negative_annotation_priority) {
                      "Invalid MCP resource descriptor entry");
 }
 
+// The interval is closed at both ends, so a priority too small for a double to
+// tell apart from zero is still a priority inside it
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#annotations
+TEST(resources_list_result_keeps_a_priority_too_small_to_represent) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_resources_list_result(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                sourcemeta::core::parse_json(R"JSON([
+    {
+      "uri": "file:///a",
+      "name": "a",
+      "annotations": { "priority": 1e-400 }
+    }
+  ])JSON"),
+                std::nullopt, {}),
+            sourcemeta::core::parse_json(R"JSON({
+    "resultType": "complete",
+    "resources": [
+      {
+        "uri": "file:///a",
+        "name": "a",
+        "annotations": { "priority": 1e-400 }
+      }
+    ],
+    "ttlMs": 0,
+    "cacheScope": "private"
+  })JSON"));
+}
+
 TEST(tools_list_result_accepts_a_light_icon_theme) {
   const auto result{sourcemeta::core::mcp_make_tools_list_result(
       sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
