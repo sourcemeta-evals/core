@@ -5076,3 +5076,30 @@ TEST(a_scoped_import_reaching_a_second_document_applies_it) {
 
   EXPECT_EQ(sourcemeta::core::jsonld_expand(input, "", resolver), expected);
 }
+
+TEST(an_index_naming_the_defining_term_resolves_through_its_prefix) {
+  const auto input = sourcemeta::core::parse_json(R"({
+    "@context": {
+      "ex": "http://e/",
+      "ex:p": {
+        "@id": "http://e/p",
+        "@container": "@index",
+        "@index": "ex:p"
+      }
+    },
+    "ex:p": { "k": { "urn:q": "v" } }
+  })");
+
+  const auto result{sourcemeta::core::jsonld_expand(input)};
+  const auto expected = sourcemeta::core::parse_json(R"([
+    {
+      "http://e/p": [
+        {
+          "urn:q": [ { "@value": "v" } ],
+          "http://e/p": [ { "@value": "k" } ]
+        }
+      ]
+    }
+  ])");
+  EXPECT_EQ(result, expected);
+}
