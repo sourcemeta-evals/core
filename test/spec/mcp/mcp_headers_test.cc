@@ -2202,6 +2202,75 @@ TEST(validate_request_headers_rejects_a_version_disagreement) {
   })JSON"));
 }
 
+// The reply for a body that disagrees with its header is the one this check
+// already gives, so bytes no message carries leave the value they came in as
+// out of that reply rather than turning it into a different one ahead of the
+// comparison
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(validate_request_headers_mismatch_outranks_a_version_that_is_not_text) {
+  constexpr std::array<sourcemeta::core::JSON::StringView, 1> SUPPORTED{
+      {"2026-07-28"}};
+  auto envelope{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 0,
+    "method": "tools/list",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/clientCapabilities": {}
+      }
+    }
+  })JSON")};
+  envelope.at("params").at("_meta").assign(
+      "io.modelcontextprotocol/protocolVersion",
+      sourcemeta::core::JSON{"2026-07-28\xFF"});
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                "2026-07-28", "tools/list", std::nullopt, envelope, SUPPORTED)
+                .value(),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 0,
+    "error": {
+      "code": -32020,
+      "message": "Header mismatch",
+      "data": {
+        "header": "MCP-Protocol-Version",
+        "headerValue": "2026-07-28"
+      }
+    }
+  })JSON"));
+}
+
+TEST(validate_request_headers_missing_outranks_a_version_that_is_not_text) {
+  constexpr std::array<sourcemeta::core::JSON::StringView, 1> SUPPORTED{
+      {"2026-07-28"}};
+  auto envelope{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 0,
+    "method": "tools/list",
+    "params": {
+      "_meta": {
+        "io.modelcontextprotocol/clientCapabilities": {}
+      }
+    }
+  })JSON")};
+  envelope.at("params").at("_meta").assign(
+      "io.modelcontextprotocol/protocolVersion",
+      sourcemeta::core::JSON{"2026-07-28\xFF"});
+  EXPECT_EQ(sourcemeta::core::mcp_validate_request_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                std::nullopt, "tools/list", std::nullopt, envelope, SUPPORTED)
+                .value(),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 0,
+    "error": {
+      "code": -32020,
+      "message": "Missing or malformed MCP-Protocol-Version"
+    }
+  })JSON"));
+}
+
 // An unknown version is reported with the versions the server does support
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#protocol-version-header
 TEST(validate_request_headers_rejects_an_unknown_version) {

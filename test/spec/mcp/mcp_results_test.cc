@@ -2496,6 +2496,53 @@ TEST(tool_error_rejects_object_id_2025_03_26) {
       "MCP identifiers must be strings or integers");
 }
 
+// A response names the request it answers, and "JSON-RPC messages MUST be
+// UTF-8 encoded", so an identifier whose bytes no message holds leaves a
+// success with nothing it could name. The identifier is what the response is
+// for rather than an optional member it reports, so the call is turned down
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(empty_result_rejects_an_identifier_a_message_could_not_carry) {
+  const auto version{sourcemeta::core::MCPProtocolVersion::V_2026_07_28};
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_empty_response(
+                         version, sourcemeta::core::JSON{"a\xFF"}),
+                     "MCP identifiers must be strings or integers");
+}
+
+TEST(tool_success_rejects_an_identifier_a_message_could_not_carry) {
+  const auto version{sourcemeta::core::MCPProtocolVersion::V_2026_07_28};
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_tool_success(
+          version, sourcemeta::core::JSON{"a\xFF"},
+          sourcemeta::core::parse_json(R"JSON({ "value": 1 })JSON")),
+      "MCP identifiers must be strings or integers");
+}
+
+TEST(tool_success_from_blocks_rejects_an_identifier_a_message_could_not_carry) {
+  const auto version{sourcemeta::core::MCPProtocolVersion::V_2026_07_28};
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_tool_success(
+          version, sourcemeta::core::JSON{"a\xFF"},
+          sourcemeta::core::JSON::make_object(),
+          sourcemeta::core::parse_json(
+              R"JSON([ { "type": "text", "text": "hello" } ])JSON")),
+      "MCP identifiers must be strings or integers");
+}
+
+// An identifier a message can carry stays whatever it was given, so text
+// beyond the characters an escape names is not what the check turns down
+TEST(empty_result_accepts_an_identifier_beyond_ascii) {
+  const auto version{sourcemeta::core::MCPProtocolVersion::V_2026_07_28};
+  auto expected{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 0,
+    "result": { "resultType": "complete" }
+  })JSON")};
+  expected.assign("id", sourcemeta::core::JSON{"caf\xC3\xA9"});
+  EXPECT_EQ(sourcemeta::core::mcp_make_empty_response(
+                version, sourcemeta::core::JSON{"caf\xC3\xA9"}),
+            expected);
+}
+
 TEST(empty_result_accepts_zero_id_2025_03_26) {
   const auto version{sourcemeta::core::MCPProtocolVersion::V_2025_03_26};
   EXPECT_EQ(sourcemeta::core::mcp_make_empty_response(version,
@@ -7835,6 +7882,120 @@ TEST(write_result_keeps_a_vendor_member_a_message_could_not_carry) {
             "\"b\xFF\",\"resultType\":\"complete\",\"ttlMs\":0,"
             "\"cacheScope\":\"private\"}}");
   EXPECT_EQ(moved.str(), copied.str());
+}
+
+// The revision names this member on the discovery result alone, so on every
+// other operation it is a member the revision describes nowhere and goes out
+// as it arrived, bytes the rest of the message would not carry included
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#listtoolsresult
+TEST(write_result_keeps_guidance_an_operation_does_not_name) {
+  auto result{sourcemeta::core::parse_json(R"JSON({ "tools": [] })JSON")};
+  result.assign("instructions", sourcemeta::core::JSON{"a\xFF"});
+  std::ostringstream copied;
+  sourcemeta::core::mcp_write_result(
+      copied, sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "tools/list",
+      sourcemeta::core::JSON{1}, result,
+      sourcemeta::core::MCPCachePolicy{
+          .ttl_ms = 0, .scope = sourcemeta::core::MCPCacheScope::Private});
+  std::ostringstream moved;
+  sourcemeta::core::mcp_write_result(
+      moved, sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "tools/list",
+      sourcemeta::core::JSON{1}, std::move(result),
+      sourcemeta::core::MCPCachePolicy{
+          .ttl_ms = 0, .scope = sourcemeta::core::MCPCacheScope::Private});
+  EXPECT_EQ(copied.str(),
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[],"
+            "\"instructions\":\"a\xFF\",\"resultType\":\"complete\","
+            "\"ttlMs\":0,\"cacheScope\":\"private\"}}");
+  EXPECT_EQ(moved.str(), copied.str());
+}
+
+TEST(write_result_keeps_guidance_an_operation_does_not_name_2025_11_25) {
+  auto result{sourcemeta::core::parse_json(R"JSON({ "tools": [] })JSON")};
+  result.assign("instructions", sourcemeta::core::JSON{"a\xFF"});
+  std::ostringstream stream;
+  sourcemeta::core::mcp_write_result(
+      stream, sourcemeta::core::MCPProtocolVersion::V_2025_11_25, "tools/list",
+      sourcemeta::core::JSON{1}, std::move(result), std::nullopt);
+  EXPECT_EQ(stream.str(), "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\""
+                          ":[],\"instructions\":\"a\xFF\"}}");
+}
+
+// This revision reserves the key on the result that opens a stream and on the
+// notifications delivered over one, and names nothing a result of any other
+// operation may say under it, where "implementations MUST NOT make assumptions
+// about values at these keys"
+// https://modelcontextprotocol.io/specification/2026-07-28/schema#resultmetaobject
+TEST(decorate_result_keeps_a_reserved_metadata_value_the_revision_leaves_open) {
+  const auto version{sourcemeta::core::MCPProtocolVersion::V_2026_07_28};
+  EXPECT_EQ(sourcemeta::core::mcp_decorate_result(
+                version, sourcemeta::core::parse_json(R"JSON({
+            "tools": [],
+            "_meta": { "io.modelcontextprotocol/subscriptionId": false }
+          })JSON")),
+            sourcemeta::core::parse_json(R"JSON({
+    "tools": [],
+    "_meta": { "io.modelcontextprotocol/subscriptionId": false },
+    "resultType": "complete"
+  })JSON"));
+  EXPECT_EQ(sourcemeta::core::mcp_decorate_result(
+                version, sourcemeta::core::parse_json(R"JSON({
+            "tools": [],
+            "_meta": { "io.modelcontextprotocol/subscriptionId": null }
+          })JSON")),
+            sourcemeta::core::parse_json(R"JSON({
+    "tools": [],
+    "_meta": { "io.modelcontextprotocol/subscriptionId": null },
+    "resultType": "complete"
+  })JSON"));
+  EXPECT_EQ(sourcemeta::core::mcp_decorate_result(
+                version, sourcemeta::core::parse_json(R"JSON({
+            "tools": [],
+            "_meta": { "io.modelcontextprotocol/subscriptionId": { "a": 1 } }
+          })JSON")),
+            sourcemeta::core::parse_json(R"JSON({
+    "tools": [],
+    "_meta": { "io.modelcontextprotocol/subscriptionId": { "a": 1 } },
+    "resultType": "complete"
+  })JSON"));
+}
+
+TEST(
+    decorate_cacheable_result_keeps_a_reserved_value_the_revision_leaves_open) {
+  EXPECT_EQ(
+      sourcemeta::core::mcp_decorate_cacheable_result(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+          sourcemeta::core::parse_json(R"JSON({
+            "tools": [],
+            "_meta": { "io.modelcontextprotocol/subscriptionId": null }
+          })JSON"),
+          sourcemeta::core::MCPCachePolicy{
+              .ttl_ms = 0, .scope = sourcemeta::core::MCPCacheScope::Private},
+          "tools/list"),
+      sourcemeta::core::parse_json(R"JSON({
+    "tools": [],
+    "_meta": { "io.modelcontextprotocol/subscriptionId": null },
+    "resultType": "complete",
+    "ttlMs": 0,
+    "cacheScope": "private"
+  })JSON"));
+}
+
+TEST(write_result_keeps_a_reserved_metadata_value_the_revision_leaves_open) {
+  std::ostringstream stream;
+  sourcemeta::core::mcp_write_result(
+      stream, sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "tools/list",
+      sourcemeta::core::JSON{1}, sourcemeta::core::parse_json(R"JSON({
+        "tools": [],
+        "_meta": { "io.modelcontextprotocol/subscriptionId": { "a": 1 } }
+      })JSON"),
+      sourcemeta::core::MCPCachePolicy{
+          .ttl_ms = 0, .scope = sourcemeta::core::MCPCacheScope::Private});
+  EXPECT_EQ(stream.str(),
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"tools\":[],\"_meta\":{"
+            "\"io.modelcontextprotocol/subscriptionId\":{\"a\":1}},"
+            "\"resultType\":\"complete\",\"ttlMs\":0,\"cacheScope\":"
+            "\"private\"}}");
 }
 
 TEST(write_result_escapes_the_identifier) {

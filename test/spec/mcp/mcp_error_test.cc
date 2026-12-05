@@ -524,6 +524,60 @@ TEST(make_error_url_elicitation_accepts_an_empty_elicitation_list) {
   })JSON"));
 }
 
+// The metadata an elicitation carries takes any value under a key of the
+// caller's, so what the declared fields are held to does not reach inside one
+// https://modelcontextprotocol.io/specification/2025-11-25/schema#elicitrequesturlparams
+TEST(make_error_keeps_elicitation_metadata_a_message_could_not_carry) {
+  const sourcemeta::core::JSON identifier{1};
+  auto data{sourcemeta::core::parse_json(R"JSON({
+    "elicitations": [
+      {
+        "mode": "url",
+        "elicitationId": "e1",
+        "message": "Sign in to continue",
+        "url": "https://example.com/auth",
+        "_meta": { "example.com/trace": {} }
+      }
+    ]
+  })JSON")};
+  data.at("elicitations")
+      .at(0)
+      .at("_meta")
+      .at("example.com/trace")
+      .assign("note", sourcemeta::core::JSON{"a\xFF"});
+  auto expected{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32042,
+      "message": "URL elicitation required",
+      "data": {
+        "elicitations": [
+          {
+            "mode": "url",
+            "elicitationId": "e1",
+            "message": "Sign in to continue",
+            "url": "https://example.com/auth",
+            "_meta": { "example.com/trace": {} }
+          }
+        ]
+      }
+    }
+  })JSON")};
+  expected.at("error")
+      .at("data")
+      .at("elicitations")
+      .at(0)
+      .at("_meta")
+      .at("example.com/trace")
+      .assign("note", sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_EQ(sourcemeta::core::mcp_make_error(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, &identifier,
+                sourcemeta::core::MCP_CODE_URL_ELICITATION_REQUIRED,
+                "URL elicitation required", std::move(data)),
+            expected);
+}
+
 TEST(make_error_url_elicitation_requires_data) {
   const sourcemeta::core::JSON identifier{1};
   EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_error(

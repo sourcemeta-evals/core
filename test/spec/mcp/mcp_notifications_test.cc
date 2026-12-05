@@ -1112,6 +1112,84 @@ TEST(make_notification_replaces_the_subscription_its_metadata_already_named) {
   })JSON"));
 }
 
+// Each optional member a notification reports belongs to the method that names
+// it, so on a method naming none of them the same names are the caller's and
+// go out as they arrived
+// https://modelcontextprotocol.io/specification/2025-11-25/schema
+TEST(make_notification_keeps_members_the_method_does_not_name) {
+  auto parameters{sourcemeta::core::parse_json(R"JSON({})JSON")};
+  parameters.assign("message", sourcemeta::core::JSON{"a\xFF"});
+  parameters.assign("logger", sourcemeta::core::JSON{"b\xFF"});
+  parameters.assign("reason", sourcemeta::core::JSON{"c\xFF"});
+  auto expected{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/tools/list_changed",
+    "params": {}
+  })JSON")};
+  expected.at("params").assign("message", sourcemeta::core::JSON{"a\xFF"});
+  expected.at("params").assign("logger", sourcemeta::core::JSON{"b\xFF"});
+  expected.at("params").assign("reason", sourcemeta::core::JSON{"c\xFF"});
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+                "notifications/tools/list_changed", std::move(parameters),
+                std::nullopt),
+            expected);
+}
+
+// A member the revision describes nowhere is the caller's to shape, so the
+// check that leaves a named member out does not reach one, nor anything an
+// unnamed member holds
+// https://modelcontextprotocol.io/specification/2025-11-25/schema#cancellednotificationparams
+TEST(make_notification_keeps_an_extension_member_a_message_could_not_carry) {
+  auto nested{sourcemeta::core::parse_json(R"JSON({})JSON")};
+  nested.assign("inner", sourcemeta::core::JSON{"b\xFF"});
+  auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "requestId": 4
+  })JSON")};
+  parameters.assign("reason", sourcemeta::core::JSON{"a\xFF"});
+  parameters.assign("example.com/extra", sourcemeta::core::JSON{"c\xFF"});
+  parameters.assign("example.com/nested", std::move(nested));
+  auto expected{sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/cancelled",
+    "params": {
+      "requestId": 4,
+      "example.com/nested": {}
+    }
+  })JSON")};
+  expected.at("params").assign("example.com/extra",
+                               sourcemeta::core::JSON{"c\xFF"});
+  expected.at("params")
+      .at("example.com/nested")
+      .assign("inner", sourcemeta::core::JSON{"b\xFF"});
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, false,
+                "notifications/cancelled", std::move(parameters), std::nullopt),
+            expected);
+}
+
+// The explicit identifier is the one the notification goes out naming, so what
+// the caller's own metadata said under that key is replaced rather than read,
+// whatever it was
+TEST(make_notification_replaces_a_subscription_its_metadata_left_unnamed) {
+  sourcemeta::core::MCPSubscriptionFilter acknowledged;
+  acknowledged.tools_list_changed = true;
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
+                "notifications/tools/list_changed",
+                sourcemeta::core::parse_json(R"JSON({
+            "_meta": { "io.modelcontextprotocol/subscriptionId": null }
+          })JSON"),
+                sourcemeta::core::JSON{5}, &acknowledged),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/tools/list_changed",
+    "params": {
+      "_meta": { "io.modelcontextprotocol/subscriptionId": 5 }
+    }
+  })JSON"));
+}
+
 TEST(make_notification_tools_list_changed_on_an_acknowledged_subscription) {
   sourcemeta::core::MCPSubscriptionFilter acknowledged;
   acknowledged.tools_list_changed = true;
