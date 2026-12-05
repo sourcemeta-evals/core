@@ -6,6 +6,8 @@
 
 #include "mcp_helpers.h"
 
+#include <utility> // std::move
+
 TEST(parse_client_capabilities_empty) {
   const auto capabilities{sourcemeta::core::mcp_parse_client_capabilities(
       sourcemeta::core::MCPProtocolVersion::V_2026_07_28,

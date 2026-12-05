@@ -7,6 +7,7 @@
 #include "mcp_helpers.h"
 
 #include <optional> // std::optional, std::nullopt
+#include <utility>  // std::move
 #include <vector>   // std::vector
 
 TEST(parse_subscription_filter_all_events) {

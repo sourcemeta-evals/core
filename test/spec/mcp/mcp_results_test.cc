@@ -13,6 +13,7 @@
 #include <limits>   // std::numeric_limits
 #include <optional> // std::optional, std::nullopt
 #include <sstream>  // std::ostringstream
+#include <string>   // std::string
 #include <utility>  // std::move
 #include <vector>   // std::vector
 
