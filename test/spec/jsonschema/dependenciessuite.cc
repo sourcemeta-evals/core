@@ -46,13 +46,20 @@ const std::vector<std::string> KNOWN_DEPENDENCY_KEYS{"origin", "pointer",
 
 // The interface counts locations in an unsigned integer, so a fixture may name
 // one past the signed maximum, which the parser keeps as an arbitrary
-// precision decimal rather than as an integer
+// precision decimal rather than as an integer. Whether such a decimal fits
+// that range is a question only an integral one answers, so a fraction is
+// refused here rather than asked
 auto is_count(const sourcemeta::core::JSON &value) -> bool {
   if (value.is_integer()) {
     return value.to_integer() >= 0;
   }
 
-  return value.is_decimal() && value.to_decimal().is_uint64();
+  if (!value.is_decimal()) {
+    return false;
+  }
+
+  const auto decimal{value.to_decimal()};
+  return decimal.is_integral() && decimal.is_uint64();
 }
 
 auto to_count(const sourcemeta::core::JSON &value) -> std::uint64_t {
@@ -248,6 +255,12 @@ auto check_shape(const sourcemeta::core::JSON &test) -> void {
   }
   if (test.defines("locations")) {
     EXPECT_TRUE(is_count(test.at("locations")));
+  }
+
+  // The allowance a fixture names is read into that same unsigned count, so
+  // one past what it holds is refused here rather than where it is read
+  if (test.defines("maxLocations")) {
+    EXPECT_TRUE(is_count(test.at("maxLocations")));
   }
 
   EXPECT_TRUE(test.defines("fetched"));
