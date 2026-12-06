@@ -37,8 +37,17 @@ auto resolve_level(const sourcemeta::core::JSON *level)
 
 // The subscription a caller's own metadata already names, which travels as it
 // reads when no explicit identifier replaces it
-auto subscription_in_metadata(const sourcemeta::core::JSON &parameters)
+// A reserved key says what the revision that reserves it says, and the one
+// that carries a subscription identifier arrived with subscriptions, so on an
+// earlier revision this key is the caller's own and names nothing here
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions
+auto subscription_in_metadata(
+    const sourcemeta::core::MCPProtocolVersion version,
+    const sourcemeta::core::JSON &parameters)
     -> const sourcemeta::core::JSON * {
+  if (!sourcemeta::core::mcp_supports_subscriptions_listen(version)) {
+    return nullptr;
+  }
   const auto *meta{parameters.try_at("_meta", sourcemeta::core::MCP_HASH_META)};
   // Metadata that is not an object was turned down before reaching here, so
   // what is left to ask is whether it is there at all
@@ -182,9 +191,9 @@ auto mcp_make_notification(const MCPProtocolVersion version,
   // there is one, and whatever the caller's own metadata already named
   // otherwise, since nothing below replaces it. The rules are about the
   // identifier a client reads off the wire rather than about how it got there
-  const auto *carried_subscription{subscription_id
-                                       ? &*subscription_id
-                                       : subscription_in_metadata(parameters)};
+  const auto *carried_subscription{
+      subscription_id ? &*subscription_id
+                      : subscription_in_metadata(version, parameters)};
   internal::require(internal::valid_meta(version, parameters),
                     "Invalid notification metadata");
   if (version == MCPProtocolVersion::V_2026_07_28 && from_server) {
@@ -204,12 +213,6 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                             (token != nullptr) &&
                             *token == *request_context->progress_token,
                         "Progress must echo the current request's token");
-      // A client opts in to the notification types a subscription carries, and
-      // progress is not one of them, so an identifier would name a stream this
-      // notification was never delivered on
-      // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions
-      internal::require(carried_subscription == nullptr,
-                        "Progress cannot be sent on a subscription stream");
     }
   }
   if (carried_subscription != nullptr) {
@@ -219,6 +222,15 @@ auto mcp_make_notification(const MCPProtocolVersion version,
                       "Invalid subscription notification context");
   }
   if (method == MCP_METHOD_NOTIFICATIONS_PROGRESS) {
+    // A client opts in to the notification types a subscription carries, and
+    // progress is not one of them, so an identifier would name a stream this
+    // notification was never delivered on. This stands after the check that
+    // asks whether the identifier can be carried at all, which already has a
+    // reply for one that cannot and which leaves nothing here to ask about the
+    // revision or the direction
+    // https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions
+    internal::require(carried_subscription == nullptr,
+                      "Progress cannot be sent on a subscription stream");
     // Progress describes itself only when there is a description to give
     internal::validation::drop_unreportable(parameters, "message",
                                             sourcemeta::core::MCP_HASH_MESSAGE);

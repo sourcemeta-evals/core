@@ -1111,16 +1111,19 @@ auto mcp_make_completion_result(const MCPProtocolVersion version, JSON values,
                     "At most 100 completion values are permitted");
   for (const auto &value : values.as_array()) {
     internal::require(value.is_string(), "Completion values must be strings");
-    // A value is one of the choices the result offers, so bytes no message can
-    // hold would have it offer a choice the caller never gave rather than
-    // leave an entry out
-    // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
-    internal::require(is_valid_utf8(value.to_string()),
-                      "Completion values must be text");
   }
   internal::require(
       !total || (*total >= 0 && std::cmp_greater_equal(*total, values.size())),
       "Invalid completion total");
+  // A value is one of the choices the result offers, so bytes no message can
+  // hold would have it offer a choice the caller never gave rather than leave
+  // an entry out. Every refusal the call already makes is asked for first,
+  // since each already has a reply of its own
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  for (const auto &value : values.as_array()) {
+    internal::require(is_valid_utf8(value.to_string()),
+                      "Completion values must be text");
+  }
   auto completion{JSON::make_object()};
   completion.assign_assume_new("values", std::move(values),
                                sourcemeta::core::MCP_HASH_VALUES);

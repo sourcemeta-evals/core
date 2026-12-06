@@ -5540,6 +5540,21 @@ TEST(make_prompts_get_result_omits_a_description_that_is_not_text) {
   })JSON"));
 }
 
+// A count that does not match what it counts is something this call already
+// turns down with a reply of its own, so it is asked for before the bytes of
+// any value the result offers
+TEST(make_completion_result_total_outranks_a_value_that_is_not_text) {
+  const auto version{sourcemeta::core::MCPProtocolVersion::V_2026_07_28};
+  auto values{sourcemeta::core::JSON::make_array()};
+  values.push_back(sourcemeta::core::JSON{"a\xFF"});
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_completion_result(
+                         version, values, 0, std::nullopt),
+                     "Invalid completion total");
+  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_completion_result(
+                         version, std::move(values), 1, std::nullopt),
+                     "Completion values must be text");
+}
+
 TEST(make_completion_result_2025_03_26) {
   EXPECT_EQ(sourcemeta::core::mcp_make_completion_result(
                 sourcemeta::core::MCPProtocolVersion::V_2025_03_26,
@@ -7649,6 +7664,41 @@ TEST(write_result_supports_aliased_server_info) {
       "\"ver\":\"1.0\",\"tools\":[],\"resultType\":\"complete\",\"_meta\":"
       "{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"my-server\","
       "\"version\":\"1.0\"}},\"ttlMs\":123,\"cacheScope\":\"public\"}}");
+}
+
+// Server information may be borrowed from the result it goes out beside, and
+// a member leaving the object shifts what the rest of it holds, so the values
+// borrowed are read before the cache members standing ahead of them are
+// replaced
+TEST(write_result_keeps_borrowed_server_info_across_a_cache_replacement) {
+  std::ostringstream stream;
+  auto result{sourcemeta::core::parse_json(R"JSON({
+    "ttlMs": 1,
+    "cacheScope": "public",
+    "srv": "s",
+    "ver": "1",
+    "tools": []
+  })JSON")};
+  const sourcemeta::core::MCPImplementation server{
+      .name = result.at("srv").to_string(),
+      .version = result.at("ver").to_string()};
+  sourcemeta::core::mcp_write_result(
+      stream, sourcemeta::core::MCPProtocolVersion::V_2026_07_28, "tools/list",
+      sourcemeta::core::JSON{1}, std::move(result),
+      sourcemeta::core::MCPCachePolicy{
+          .ttl_ms = 7, .scope = sourcemeta::core::MCPCacheScope::Private},
+      server);
+  const auto emitted{sourcemeta::core::parse_json(stream.str())};
+  const auto &payload{emitted.at("result")};
+  EXPECT_EQ(
+      payload.at("_meta").at("io.modelcontextprotocol/serverInfo").at("name"),
+      sourcemeta::core::JSON{"s"});
+  EXPECT_EQ(payload.at("_meta")
+                .at("io.modelcontextprotocol/serverInfo")
+                .at("version"),
+            sourcemeta::core::JSON{"1"});
+  EXPECT_EQ(payload.at("ttlMs"), sourcemeta::core::JSON{7});
+  EXPECT_EQ(payload.at("cacheScope"), sourcemeta::core::JSON{"private"});
 }
 
 TEST(write_result_lvalue_rejects_invalid_identifier_before_copy) {

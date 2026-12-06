@@ -16,11 +16,6 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
                     const std::int64_t code, const JSON::StringView message,
                     std::optional<JSON> data, const MCPErrorContext context)
     -> JSON {
-  // "JSON-RPC messages MUST be UTF-8 encoded", and an error names its reason
-  // in a member every revision requires of it, so bytes that are not text
-  // leave no response to build rather than one to leave a member out of
-  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
-  internal::require(is_valid_utf8(message), "An error message must be text");
   internal::require(version != MCPProtocolVersion::V_2026_07_28 ||
                         (code != MCP_CODE_RESOURCE_NOT_FOUND &&
                          code != MCP_CODE_URL_ELICITATION_REQUIRED),
@@ -41,12 +36,6 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
       internal::require(requested != nullptr && requested->is_string() &&
                             supported != nullptr && supported->is_array(),
                         "Invalid protocol version error data");
-      // This member is the one that names the version the error refused, so
-      // bytes that are not text leave it with nothing to say rather than a
-      // member to leave out
-      // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
-      internal::require(is_valid_utf8(requested->to_string()),
-                        "The requested protocol version must be text");
       for (const auto &revision : supported->as_array()) {
         internal::require(revision.is_string(),
                           "Supported protocol versions must be strings");
@@ -59,6 +48,13 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
             mcp_resolve_protocol_version(revision.to_string()).has_value(),
             "Unknown server-supported MCP version");
       }
+      // This member is the one that names the version the error refused, so
+      // bytes that are not text leave it with nothing to say rather than a
+      // member to leave out. The advertised list is asked for first, since the
+      // call already has a reply for what it holds
+      // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+      internal::require(is_valid_utf8(requested->to_string()),
+                        "The requested protocol version must be text");
     } else if (code == MCP_CODE_MISSING_REQUIRED_CLIENT_CAPABILITY) {
       internal::require(data.has_value() && data->is_object(),
                         "Capability error requires data");
@@ -107,6 +103,13 @@ auto mcp_make_error(const MCPProtocolVersion version, const JSON *identifier,
   internal::require((valid_identifier != nullptr) || !requires_identifier ||
                         context == MCPErrorContext::Transport,
                     "This MCP revision requires a readable error identifier");
+  // "JSON-RPC messages MUST be UTF-8 encoded", and an error names its reason
+  // in a member every revision requires of it, so bytes that are not text
+  // leave no response to build rather than one to leave a member out of. This
+  // stands after every refusal the call already makes, each of which already
+  // has a reply of its own for what it turns down
+  // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+  internal::require(is_valid_utf8(message), "An error message must be text");
   auto result{
       jsonrpc_make_error(valid_identifier, code, message, std::move(data))};
   if ((valid_identifier == nullptr) &&

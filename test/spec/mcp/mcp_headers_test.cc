@@ -2467,6 +2467,57 @@ TEST(validate_parameter_headers_compares_integers_numerically) {
 // Field names are compared case insensitively, so the same parameter cannot
 // arrive twice under different spellings
 // https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#case-sensitivity
+// An argument of the type its descriptor names is one this call mirrors, so
+// bytes no message carries leave the comparison to reach the reply it already
+// gives for a header that disagrees, with the value it could not say left out
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/transports
+TEST(validate_parameter_headers_mismatch_outranks_an_argument_not_text) {
+  const std::array<sourcemeta::core::MCPHeaderParameter, 1> descriptors{
+      {{.name = "Note",
+        .path = {"note"},
+        .type = sourcemeta::core::JSON::Type::String}}};
+  auto arguments{sourcemeta::core::parse_json(R"JSON({ "note": "" })JSON")};
+  arguments.assign("note", sourcemeta::core::JSON{"a\xFF"});
+  const std::vector<std::pair<sourcemeta::core::JSON::StringView,
+                              sourcemeta::core::JSON::StringView>>
+      absent{};
+  EXPECT_EQ(sourcemeta::core::mcp_validate_parameter_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                sourcemeta::core::JSON{0}, descriptors, arguments, absent)
+                .value(),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 0,
+    "error": {
+      "code": -32020,
+      "message": "Header mismatch",
+      "data": {
+        "header": "Mcp-Param-Note",
+        "headerValue": ""
+      }
+    }
+  })JSON"));
+  const std::vector<std::pair<sourcemeta::core::JSON::StringView,
+                              sourcemeta::core::JSON::StringView>>
+      differing{{"Mcp-Param-Note", "other"}};
+  EXPECT_EQ(sourcemeta::core::mcp_validate_parameter_headers(
+                sourcemeta::core::MCPProtocolVersion::V_2026_07_28,
+                sourcemeta::core::JSON{0}, descriptors, arguments, differing)
+                .value(),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "id": 0,
+    "error": {
+      "code": -32020,
+      "message": "Header mismatch",
+      "data": {
+        "header": "Mcp-Param-Note",
+        "headerValue": "other"
+      }
+    }
+  })JSON"));
+}
+
 TEST(validate_parameter_headers_rejects_a_duplicate_parameter) {
   const std::array<sourcemeta::core::MCPHeaderParameter, 1> descriptors{
       {{.name = "Count",

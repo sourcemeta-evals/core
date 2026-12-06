@@ -1069,15 +1069,49 @@ TEST(make_notification_rejects_unreadable_subscription_identifier) {
 // What a client reads off the wire is the identifier the notification carries,
 // so the caller's own metadata names a subscription just as the explicit
 // argument does
-TEST(make_notification_rejects_a_metadata_subscription_on_2025_11_25) {
-  EXPECT_MCP_REJECTS(sourcemeta::core::mcp_make_notification(
-                         sourcemeta::core::MCPProtocolVersion::V_2025_11_25,
-                         true, "notifications/tools/list_changed",
-                         sourcemeta::core::parse_json(R"JSON({
+// The key that names a subscription arrived with subscriptions themselves, so
+// on a revision without them it is a key of the caller's own and goes out as
+// it came rather than naming a stream that revision cannot open
+// https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/subscriptions
+TEST(make_notification_keeps_a_metadata_key_the_revision_does_not_reserve) {
+  EXPECT_EQ(sourcemeta::core::mcp_make_notification(
+                sourcemeta::core::MCPProtocolVersion::V_2025_11_25, true,
+                "notifications/tools/list_changed",
+                sourcemeta::core::parse_json(R"JSON({
             "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
           })JSON"),
-                         std::nullopt),
-                     "Invalid subscription notification context");
+                std::nullopt),
+            sourcemeta::core::parse_json(R"JSON({
+    "jsonrpc": "2.0",
+    "method": "notifications/tools/list_changed",
+    "params": {
+      "_meta": { "io.modelcontextprotocol/subscriptionId": 1 }
+    }
+  })JSON"));
+}
+
+// The reply for an identifier a notification cannot carry comes from the check
+// that already asks for one, so an identifier of the wrong shape gives that
+// reply rather than the one for carrying any identifier at all
+TEST(make_notification_progress_identifier_reply_outranks_the_prohibition) {
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {},
+      "progressToken": "token"
+    }
+  })JSON")};
+  const auto context{
+      sourcemeta::core::mcp_validate_request_parameters(parameters)};
+  EXPECT_MCP_REJECTS(
+      sourcemeta::core::mcp_make_notification(
+          sourcemeta::core::MCPProtocolVersion::V_2026_07_28, true,
+          "notifications/progress", sourcemeta::core::parse_json(R"JSON({
+            "progressToken": "token",
+            "progress": 0.5
+          })JSON"),
+          sourcemeta::core::JSON{false}, nullptr, &context.second.value()),
+      "Invalid subscription notification context");
 }
 
 TEST(make_notification_rejects_a_metadata_subscription_from_client) {
@@ -2158,6 +2192,112 @@ TEST(validate_continuation_accepts_a_received_resource_link) {
   })JSON")};
   const auto prior{sourcemeta::core::parse_json(R"JSON({
     "s": { "method": "sampling/createMessage" }
+  })JSON")};
+  EXPECT_TRUE(sourcemeta::core::mcp_validate_continuation(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, parameters, prior,
+      std::nullopt));
+}
+
+// A field whose format the revision only recommends is held to that format
+// where this module writes the value, while the same field arriving from a
+// peer is asked only to be text, so a link a client sent keeps what it put
+// there
+// https://modelcontextprotocol.io/specification/2026-07-28/server/resources
+
+TEST(validate_continuation_accepts_a_received_link_with_a_loose_uri) {
+  const auto prior{sourcemeta::core::parse_json(R"JSON({
+    "s": { "method": "sampling/createMessage" }
+  })JSON")};
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    },
+    "inputResponses": {
+      "s": {
+        "role": "assistant",
+        "model": "m",
+        "content": {
+          "type": "tool_result",
+          "toolUseId": "t",
+          "content": [
+            {
+              "type": "resource_link",
+              "uri": "not a uri at all",
+              "name": "a",
+              "mimeType": "text/plain"
+            }
+          ]
+        }
+      }
+    }
+  })JSON")};
+  EXPECT_TRUE(sourcemeta::core::mcp_validate_continuation(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, parameters, prior,
+      std::nullopt));
+}
+
+TEST(validate_continuation_accepts_a_received_link_with_a_loose_media_type) {
+  const auto prior{sourcemeta::core::parse_json(R"JSON({
+    "s": { "method": "sampling/createMessage" }
+  })JSON")};
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    },
+    "inputResponses": {
+      "s": {
+        "role": "assistant",
+        "model": "m",
+        "content": {
+          "type": "tool_result",
+          "toolUseId": "t",
+          "content": [
+            {
+              "type": "resource_link",
+              "uri": "file:///a",
+              "name": "a",
+              "mimeType": "not a media type"
+            }
+          ]
+        }
+      }
+    }
+  })JSON")};
+  EXPECT_TRUE(sourcemeta::core::mcp_validate_continuation(
+      sourcemeta::core::MCPProtocolVersion::V_2026_07_28, parameters, prior,
+      std::nullopt));
+}
+
+TEST(validate_continuation_accepts_a_received_link_with_a_loose_timestamp) {
+  const auto prior{sourcemeta::core::parse_json(R"JSON({
+    "s": { "method": "sampling/createMessage" }
+  })JSON")};
+  const auto parameters{sourcemeta::core::parse_json(R"JSON({
+    "_meta": {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientCapabilities": {}
+    },
+    "inputResponses": {
+      "s": {
+        "role": "assistant",
+        "model": "m",
+        "content": {
+          "type": "tool_result",
+          "toolUseId": "t",
+          "content": [
+            {
+              "type": "resource_link",
+              "uri": "file:///a",
+              "name": "a",
+              "mimeType": "text/plain",
+              "annotations": { "lastModified": "whenever" }
+            }
+          ]
+        }
+      }
+    }
   })JSON")};
   EXPECT_TRUE(sourcemeta::core::mcp_validate_continuation(
       sourcemeta::core::MCPProtocolVersion::V_2026_07_28, parameters, prior,
