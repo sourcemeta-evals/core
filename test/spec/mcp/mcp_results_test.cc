@@ -7667,9 +7667,10 @@ TEST(write_result_supports_aliased_server_info) {
 }
 
 // Server information may be borrowed from the result it goes out beside, and
-// a member leaving the object shifts what the rest of it holds, so the values
-// borrowed are read before the cache members standing ahead of them are
-// replaced
+// a member leaving an object shifts what the rest of it holds, so a cache
+// member the writer replaces keeps its place rather than leaving and
+// returning, which is what keeps a short value borrowed from further along
+// readable when the copy is taken
 TEST(write_result_keeps_borrowed_server_info_across_a_cache_replacement) {
   std::ostringstream stream;
   auto result{sourcemeta::core::parse_json(R"JSON({
@@ -7688,17 +7689,12 @@ TEST(write_result_keeps_borrowed_server_info_across_a_cache_replacement) {
       sourcemeta::core::MCPCachePolicy{
           .ttl_ms = 7, .scope = sourcemeta::core::MCPCacheScope::Private},
       server);
-  const auto emitted{sourcemeta::core::parse_json(stream.str())};
-  const auto &payload{emitted.at("result")};
-  EXPECT_EQ(
-      payload.at("_meta").at("io.modelcontextprotocol/serverInfo").at("name"),
-      sourcemeta::core::JSON{"s"});
-  EXPECT_EQ(payload.at("_meta")
-                .at("io.modelcontextprotocol/serverInfo")
-                .at("version"),
-            sourcemeta::core::JSON{"1"});
-  EXPECT_EQ(payload.at("ttlMs"), sourcemeta::core::JSON{7});
-  EXPECT_EQ(payload.at("cacheScope"), sourcemeta::core::JSON{"private"});
+  EXPECT_EQ(stream.str(),
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"ttlMs\":7,"
+            "\"cacheScope\":\"private\",\"srv\":\"s\",\"ver\":\"1\","
+            "\"tools\":[],\"resultType\":\"complete\",\"_meta\":{\"io."
+            "modelcontextprotocol/serverInfo\":{\"name\":\"s\",\"version\":"
+            "\"1\"}}}}");
 }
 
 TEST(write_result_lvalue_rejects_invalid_identifier_before_copy) {
